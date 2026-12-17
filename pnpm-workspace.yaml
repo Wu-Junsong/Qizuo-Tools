@@ -1,0 +1,9 @@
+# apps/api 是 .NET 项目，不参与 pnpm 工作区。
+packages:
+  - "apps/web"
+  - "apps/desktop"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - electron
+  - esbuild

@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "LYg4K+R0m40=",
+  "success": true,
+  "projectFilePath": "E:\\Qizuo工具箱\\apps\\api\\Qizuo\\Qizuo.csproj",
+  "expectedPackageFiles": [
+    "D:\\VSStudio2022\\NuGet\\NuGetPackages\\microsoft.aspnetcore.openapi\\9.0.11\\microsoft.aspnetcore.openapi.9.0.11.nupkg.sha512",
+    "D:\\VSStudio2022\\NuGet\\NuGetPackages\\microsoft.openapi\\1.6.17\\microsoft.openapi.1.6.17.nupkg.sha512"
+  ],
+  "logs": []
+}

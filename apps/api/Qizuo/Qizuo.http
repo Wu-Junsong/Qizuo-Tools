@@ -1,0 +1,6 @@
+@Qizuo_HostAddress = http://localhost:5272
+
+GET {{Qizuo_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
