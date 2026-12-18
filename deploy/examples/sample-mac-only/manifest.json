@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "sample-mac-only",
+  "name": "仅 Mac 示例",
+  "description": "演示只支持 macOS 的插件写法",
+  "icon": "icon.svg",
+  "category": "other",
+  "version": "1.0.0",
+  "author": "Qizuo",
+  "platforms": ["darwin"],
+  "capabilities": [
+    { "id": "systemInfo", "reason": "运行时判断当前平台并在不支持的平台给出提示" }
+  ],
+  "builtin": false,
+  "alias": ["mac", "仅mac", "darwin"],
+  "resetLabel": "重置示例"
+}

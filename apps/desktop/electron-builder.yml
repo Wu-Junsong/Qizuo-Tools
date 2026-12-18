@@ -1,0 +1,72 @@
+appId: com.qizuo.toolbox
+productName: Qizuo Toolbox
+copyright: Copyright © 2026 Qizuo
+npmRebuild: false
+nodeGypRebuild: false
+electronDist: ../../node_modules/.pnpm/electron@45.8.0/node_modules/electron/dist
+directories:
+  output: ../../deploy/release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  # koffi（Everything SDK 的 FFI 桥接）是原生模块：必须随包带上，
+  # 且 .node 文件不能被打进 asar，必须解包到 app.asar.unpacked
+  - node_modules/koffi/**/*
+asar: true
+asarUnpack:
+  - node_modules/koffi/**/*
+extraResources:
+  - from: resources
+    to: resources
+  # MCP stdio 入口（纯 Node CLI）：必须放在 asar 之外才能被 node 直接执行
+  - from: out/mcp
+    to: mcp
+  # R-69：插件开发指南与示例插件（随包分发；guidePath() / examplesDir() 从 process.resourcesPath 读取）
+  - from: ../../docs/plugin-dev-guide.md
+    to: docs/plugin-dev-guide.md
+  - from: ../../deploy/examples/sample-plugin
+    to: examples/sample-plugin
+  - from: ../../deploy/examples/sample-mac-only
+    to: examples/sample-mac-only
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  shortcutName: Qizuo 工具箱
+  uninstallDisplayName: Qizuo 工具箱
+  deleteAppDataOnUninstall: true
+  artifactName: Qizuo-Toolbox-Setup-${version}-x64.exe
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: Qizuo-Toolbox-${version}-${arch}.${ext}
+dmg:
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications

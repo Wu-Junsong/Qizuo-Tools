@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "sample-note",
+  "name": "示例便签",
+  "description": "指南配套示例：保存便签并发送通知",
+  "icon": "icon.svg",
+  "category": "other",
+  "version": "1.0.0",
+  "author": "Qizuo",
+  "platforms": "all",
+  "capabilities": [
+    { "id": "storage", "reason": "保存示例便签内容到本地数据库" },
+    { "id": "notification", "reason": "点击测试按钮时发送一条系统通知" }
+  ],
+  "builtin": false,
+  "alias": ["示例", "sample", "便签"],
+  "mcp": {
+    "enabled": true,
+    "tools": [
+      {
+        "name": "sample-note-read",
+        "description": "读取示例便签当前保存的内容",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "withMeta": { "type": "boolean", "description": "是否附带保存时间" }
+          }
+        }
+      },
+      {
+        "name": "sample-note-write",
+        "description": "写入一条示例便签（会覆盖原有内容）",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string", "description": "要保存的便签内容" }
+          },
+          "required": ["text"]
+        }
+      }
+    ]
+  },
+  "resetLabel": "重置示例"
+}

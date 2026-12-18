@@ -1,0 +1,36 @@
+{
+  "name": "@qizuo/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qizuo 共享 UI 层：Naive UI + vfonts + xicons 的唯一依赖出口，desktop 与 web 共用主题、图标与反馈 API",
+  "exports": {
+    ".": "./src/index.ts",
+    "./provider": "./src/components/QzUiProvider.vue",
+    "./tokens.css": "./src/styles/tokens.css"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "build": "pnpm typecheck",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@vicons/ionicons5": "^0.13.0",
+    "naive-ui": "^2.45.3",
+    "vfonts": "^0.0.3"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^3.2.7",
+    "vue": "^3.5.47",
+    "vue-tsc": "^3.4.2"
+  }
+}

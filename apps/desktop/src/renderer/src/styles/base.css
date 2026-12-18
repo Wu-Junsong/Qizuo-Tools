@@ -1,0 +1,107 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--qz-font);
+  font-size: var(--qz-fs-lg);
+  color: var(--qz-text);
+  background: var(--qz-bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+a {
+  color: var(--qz-primary);
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--qz-primary);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--qz-border-strong);
+  border-radius: var(--qz-r-full);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+
+/* 少量通用排版工具类（业务控件统一使用 @qizuo/ui 的 Naive UI 组件） */
+.qz-hint {
+  color: var(--qz-text-2);
+  font-size: var(--qz-fs-sm);
+  line-height: 1.5;
+}
+
+.qz-error-text {
+  color: var(--qz-danger);
+  font-size: var(--qz-fs-sm);
+  line-height: 1.5;
+}
+
+.qz-success-text {
+  color: var(--qz-success);
+  font-size: var(--qz-fs-sm);
+}
+
+.qz-mono {
+  font-family: var(--qz-mono);
+  font-size: var(--qz-fs-md);
+}
+
+.qz-tool-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--qz-s2);
+  min-height: 200px;
+  color: var(--qz-text-2);
+  font-size: var(--qz-fs-md);
+}
+
+.qz-plugin-root {
+  min-height: 200px;
+}

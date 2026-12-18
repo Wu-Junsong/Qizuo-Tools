@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light;
+  --qz-bg: #f5f5f7;
+  --qz-surface: #ffffff;
+  --qz-surface-2: #f2f2f7;
+  --qz-surface-3: #e5e5ea;
+  --qz-border: rgba(60, 60, 67, 0.12);
+  --qz-border-strong: rgba(60, 60, 67, 0.22);
+  --qz-text: #1c1c1e;
+  --qz-text-2: #6e6e73;
+  --qz-text-3: #a1a1a6;
+  --qz-primary: #0a84ff;
+  --qz-primary-hover: #0071e3;
+  --qz-primary-weak: rgba(10, 132, 255, 0.12);
+  --qz-primary-text: #ffffff;
+  --qz-danger: #ff3b30;
+  --qz-danger-hover: #d70015;
+  --qz-danger-weak: rgba(255, 59, 48, 0.12);
+  --qz-success: #34c759;
+  --qz-success-weak: rgba(52, 199, 89, 0.14);
+  --qz-warning: #ff9f0a;
+  --qz-warning-weak: rgba(255, 159, 10, 0.16);
+  --qz-overlay: rgba(0, 0, 0, 0.32);
+  --qz-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --qz-shadow-lg: 0 12px 48px rgba(0, 0, 0, 0.18);
+  --qz-r-sm: 8px;
+  --qz-r-md: 12px;
+  --qz-r-lg: 16px;
+  --qz-r-full: 999px;
+  --qz-s1: 4px;
+  --qz-s2: 8px;
+  --qz-s3: 12px;
+  --qz-s4: 16px;
+  --qz-s5: 24px;
+  --qz-s6: 32px;
+  --qz-fs-xs: 11px;
+  --qz-fs-sm: 12px;
+  --qz-fs-md: 13px;
+  --qz-fs-lg: 15px;
+  --qz-fs-xl: 20px;
+  --qz-fs-2xl: 26px;
+  --qz-font: 'Lato', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --qz-mono: 'Fira Code', 'SF Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  --qz-titlebar-h: 38px;
+  --qz-titlebar-hover: rgba(60, 60, 67, 0.08);
+  --qz-titlebar-active: rgba(60, 60, 67, 0.16);
+  --qz-titlebar-close-hover: #c42b1c;
+  --qz-titlebar-close-active: #9c2115;
+  --qz-rail-w: 64px;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --qz-bg: #1c1c1e;
+  --qz-surface: #2c2c2e;
+  --qz-surface-2: #3a3a3c;
+  --qz-surface-3: #48484a;
+  --qz-border: rgba(255, 255, 255, 0.12);
+  --qz-border-strong: rgba(255, 255, 255, 0.22);
+  --qz-text: #f2f2f7;
+  --qz-text-2: #98989f;
+  --qz-text-3: #636366;
+  --qz-primary-weak: rgba(10, 132, 255, 0.18);
+  --qz-danger: #ff453a;
+  --qz-danger-hover: #ff6961;
+  --qz-danger-weak: rgba(255, 69, 58, 0.18);
+  --qz-success: #30d158;
+  --qz-success-weak: rgba(48, 209, 88, 0.18);
+  --qz-warning: #ff9f0a;
+  --qz-warning-weak: rgba(255, 159, 10, 0.2);
+  --qz-overlay: rgba(0, 0, 0, 0.5);
+  --qz-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --qz-shadow-lg: 0 12px 48px rgba(0, 0, 0, 0.5);
+  --qz-titlebar-hover: rgba(255, 255, 255, 0.08);
+  --qz-titlebar-active: rgba(255, 255, 255, 0.16);
+}
+
+/* QzUiProvider：Naive ConfigProvider 的外层容器。fill 用于桌面端等需要撑满视口高度的应用 */
+.qz-ui-provider {
+  min-height: 100%;
+}
+
+.qz-ui-provider--fill {
+  height: 100%;
+}

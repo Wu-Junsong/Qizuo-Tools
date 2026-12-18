@@ -5,5 +5,29 @@
   "packageManager": "pnpm@10.18.0",
   "engines": {
     "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm -F @qizuo/desktop dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -F @qizuo/web typecheck && pnpm -F @qizuo/ui typecheck && pnpm -F @qizuo/desktop typecheck && pnpm -F @qizuo/plugin-sdk typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r test",
+    "test:watch": "pnpm -r --parallel test -- --watch",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "verify": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm -r test",
+    "dist:win": "pnpm -F @qizuo/desktop run dist:win",
+    "dist:mac": "pnpm -F @qizuo/desktop run dist:mac",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

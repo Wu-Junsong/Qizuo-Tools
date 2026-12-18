@@ -5,14 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "pnpm typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
     "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@qizuo/ui": "workspace:*",
+    "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "^6.1.1",
-    "vite": "^8.4.4"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.2"
   }
 }

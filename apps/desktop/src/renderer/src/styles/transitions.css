@@ -1,0 +1,51 @@
+.qz-fade-enter-active,
+.qz-fade-leave-active {
+  transition: opacity 0.16s ease;
+}
+
+.qz-fade-enter-from,
+.qz-fade-leave-to {
+  opacity: 0;
+}
+
+.qz-pop-enter-active,
+.qz-pop-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.qz-pop-enter-from,
+.qz-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+}
+
+.qz-slide-enter-active,
+.qz-slide-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.qz-slide-enter-from,
+.qz-slide-leave-to {
+  opacity: 0;
+  transform: translateX(24px);
+}
+
+.qz-toast-enter-active,
+.qz-toast-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.qz-toast-enter-from,
+.qz-toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

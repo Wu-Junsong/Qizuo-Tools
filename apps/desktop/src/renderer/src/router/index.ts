@@ -1,0 +1,29 @@
+import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import AllView from '@/views/AllView.vue'
+import FavoritesView from '@/views/FavoritesView.vue'
+import RecentView from '@/views/RecentView.vue'
+import CategoryView from '@/views/CategoryView.vue'
+import ToolHostView from '@/views/ToolHostView.vue'
+import ManagerView from '@/views/ManagerView.vue'
+import SettingsView from '@/views/SettingsView.vue'
+import AboutView from '@/views/AboutView.vue'
+
+export const NAV_WHITELIST: readonly string[] = ['/settings', '/manager', '/about', '/']
+
+const routes: RouteRecordRaw[] = [
+  { path: '/', name: 'all', component: AllView },
+  { path: '/favorites', name: 'favorites', component: FavoritesView },
+  { path: '/recent', name: 'recent', component: RecentView },
+  { path: '/category/:key', name: 'category', component: CategoryView, props: (route) => ({ categoryKey: String(route.params.key ?? '') }) },
+  { path: '/tools/:id', name: 'tool', component: ToolHostView, props: true },
+  { path: '/manager', name: 'manager', component: ManagerView },
+  { path: '/manager/plugin/:id', name: 'manager-detail', component: ManagerView, props: true },
+  { path: '/settings', name: 'settings', component: SettingsView },
+  { path: '/about', name: 'about', component: AboutView },
+  { path: '/:pathMatch(.*)*', redirect: '/' }
+]
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes
+})

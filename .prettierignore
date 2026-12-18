@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+release/
+deploy/release/
+coverage/
+pnpm-lock.yaml
+.trae-html-share-packages/
+docs/
+apps/api/

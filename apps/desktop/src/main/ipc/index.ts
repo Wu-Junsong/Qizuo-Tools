@@ -1,0 +1,19 @@
+import { registerAppIpc } from './app.ipc'
+import { registerSettingsIpc } from './settings.ipc'
+import { registerUsageIpc } from './usage.ipc'
+import { registerShortcutIpc } from './shortcut.ipc'
+import { registerPluginsIpc } from './plugins.ipc'
+import { registerCapabilitiesIpc } from './capabilities.ipc'
+import { registerWindowIpc } from './window.ipc'
+import { registerMcpIpc } from './mcp.ipc'
+
+export function registerAllIpc(): void {
+  registerAppIpc()
+  registerSettingsIpc()
+  registerUsageIpc()
+  registerShortcutIpc()
+  registerPluginsIpc()
+  registerCapabilitiesIpc()
+  registerWindowIpc()
+  registerMcpIpc()
+}
