@@ -9,8 +9,7 @@
 | `src/main/capabilities/index.ts` | `CapabilityDispatcher`：所有能力调用的唯一入口（先鉴权再分发） |
 | `src/main/capabilities/electron-handlers.ts` | Electron 实现的能力处理器 |
 | `src/main/capabilities/path-grants.ts` | 路径授权登记表（对话框选过的路径才能读写） |
-| `src/main/capabilities/external-tools.ts` | 外部程序白名单（`7z.exe` / `es.exe`） |
-| `src/main/capabilities/everything-sdk.ts` | Everything 官方 SDK 直连（koffi 驱动 Everything64.dll，按需加载） |
+| `src/main/capabilities/external-tools.ts` | 外部程序白名单（`7z.exe`，优先用 `resources/7zip/` 内置版，免用户安装） |
 | `src/main/services/lan-transfer-service.ts` | 局域网共享/直传服务（Node http + dgram，零依赖） |
 | `src/main/services/permission-service.ts` | 权限裁决（声明 → 方法白名单 → 权限表 → 敏感确认） |
 | `src/main/app/lifecycle.ts` | 启动装配：数据库 → 服务 → 能力 → IPC → 窗口/托盘 |
@@ -47,10 +46,9 @@
 
 - 渲染层不得直接 import `electron` / main 内部模块（边界检查会拦）；
 - 插件路径必须来自系统对话框（PathGrant 校验），不得信任插件传入的任意路径；
-- `require('koffi')` 等 main 内按需加载的原生模块保留 lazy 语义（带 eslint-disable 并注明原因）；
 - Electron 45 API 注意：`clipboard.writeImage` 已移除，用异步 `ClipboardItem`（显式 `new Electron.ClipboardItem`）；
 - 中文注释、中文 UI 文案与 `plugin-sdk` 的 `MSG` 单一真源对齐，不在组件里写死可复用文案。
 
 ## 6. 实机验证
 
-改动能力/插件后除单测外建议跑一次真实窗口冒烟（`pnpm dev`），历史缺陷多为打包/真实 Electron 环境暴露（见 `docs/04-实施进度.md` §4 各节）。
+改动能力/插件后除单测外建议跑一次真实窗口冒烟（`pnpm dev`），历史缺陷多为打包/真实 Electron 环境暴露；踩坑与绕过方案见 `docs/踩坑记录.md`。

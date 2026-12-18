@@ -11,12 +11,7 @@ files:
   - out/**/*
   - package.json
   - '!**/*.map'
-  # koffi（Everything SDK 的 FFI 桥接）是原生模块：必须随包带上，
-  # 且 .node 文件不能被打进 asar，必须解包到 app.asar.unpacked
-  - node_modules/koffi/**/*
 asar: true
-asarUnpack:
-  - node_modules/koffi/**/*
 extraResources:
   - from: resources
     to: resources

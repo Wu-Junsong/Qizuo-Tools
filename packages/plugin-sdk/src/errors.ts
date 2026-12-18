@@ -43,7 +43,6 @@ export const CAPABILITY_LABELS: Record<CapabilityId, string> = {
   mcp: '外部 MCP 服务',
   process: '执行外部程序',
   localHttp: '访问本机服务',
-  everything: 'Everything 文件索引',
   lan: '局域网传输'
 }
 

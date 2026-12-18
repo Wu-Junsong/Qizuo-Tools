@@ -1,6 +1,6 @@
 # Qizuo 工具箱桌面应用（apps/desktop）
 
-产品主体：**插件式本地桌面工具箱**，内置 14 个工具，支持本地插件导入、MCP 双向接入、托盘驻留、开机自启与全局快捷键。
+产品主体：**插件式本地桌面工具箱**，内置 13 个工具，支持本地插件导入、MCP 双向接入、托盘驻留、开机自启与全局快捷键。
 
 ## 技术栈
 
@@ -16,7 +16,7 @@
 | 文本 | Markdown 预览、JSON 格式化、URL 编解码、批量重命名 | `md-preview` `json-formatter` `url-codec` `batch-rename` |
 | 开发 | Cron 表达式生成器、加密解密（AES/RSA/摘要） | `cron-builder` `crypto-box` |
 | 多媒体 | 截图、颜色汲取、图片压缩、二维码/条形码 | `screenshot` `color-picker` `image-compressor` `code-scanner` |
-| 系统 | 文件压缩（7-Zip）、文件快查（Everything SDK）、局域网传文件、待办便签 | `zip-tool` `file-search` `lan-transfer` `todo-notes` |
+| 系统 | 文件压缩（7-Zip）、局域网传文件、待办便签 | `zip-tool` `lan-transfer` `todo-notes` |
 
 ## 架构（三层进程模型）
 

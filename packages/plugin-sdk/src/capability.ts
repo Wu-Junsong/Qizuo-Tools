@@ -241,47 +241,6 @@ export interface LocalHttpApi {
   request(options: LocalHttpRequestOptions): Promise<LocalHttpResponse>
 }
 
-/**
- * Everything 索引查询（敏感能力）。
- *
- * 直接调用官方 Everything SDK（Everything64.dll），
- * 无需启动 Everything 的 HTTP 服务器，也无需额外的命令行工具。
- * 前提：本机已安装并正在运行 Everything 主程序。
- */
-export interface EverythingQueryOptions {
-  /** Everything 搜索语法表达式，如 `ext:md report` */
-  search: string
-  /** 最多返回多少条，默认 200 */
-  limit?: number
-}
-
-export interface EverythingFileHit {
-  /** 完整路径 */
-  path: string
-  /** 文件名 */
-  name: string
-  /** 所在目录 */
-  folder: string
-  /** 字节数（Everything 未提供时为 0） */
-  size: number
-  /** 修改时间（ISO 字符串；Everything 未提供时为空） */
-  modified: string
-  /** 类型：file / folder */
-  type: 'file' | 'folder'
-}
-
-export interface EverythingQueryResult {
-  /** 本次返回的条数 */
-  hits: EverythingFileHit[]
-  /** 命中的总条数（可能大于 hits.length） */
-  total: number
-}
-
-export interface EverythingApi {
-  /** 查询本机 Everything 索引；Everything 未运行时抛出 AppError */
-  query(options: EverythingQueryOptions): Promise<EverythingQueryResult>
-}
-
 export interface SystemInfo {
   platform: PlatformKey
   appVersion: string
@@ -477,8 +436,6 @@ export interface ToolContext {
   readonly process: ProcessApi
   /** 访问本机 HTTP 服务（仅回环地址，敏感能力） */
   readonly localHttp: LocalHttpApi
-  /** 查询本机 Everything 文件索引（敏感能力） */
-  readonly everything: EverythingApi
   /** 局域网传文件：共享给浏览器访问 / 直传给其他工具箱实例（敏感能力） */
   readonly lan: LanTransferApi
   readonly logger: ToolLogger

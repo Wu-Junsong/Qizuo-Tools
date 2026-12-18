@@ -33,7 +33,6 @@ export type CapabilityId =
   | 'mcp'
   | 'process'
   | 'localHttp'
-  | 'everything'
   | 'lan'
 
 export const TOOL_CATEGORIES: readonly ToolCategory[] = ['dev', 'text', 'media', 'system', 'other']
@@ -50,7 +49,6 @@ export const CAPABILITY_IDS: readonly CapabilityId[] = [
   'mcp',
   'process',
   'localHttp',
-  'everything',
   'lan'
 ]
 
@@ -75,7 +73,6 @@ export const SENSITIVE_CAPABILITIES: readonly CapabilityId[] = [
   'mcp',
   'process',
   'localHttp',
-  'everything',
   'lan'
 ]
 

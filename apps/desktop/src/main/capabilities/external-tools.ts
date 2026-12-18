@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -8,12 +7,31 @@ import { join } from 'node:path'
  * 插件只能执行这里登记的可执行程序，且路径由**宿主**解析，
  * 插件无法指定任意可执行文件路径——否则等于给了插件任意代码执行能力。
  */
-export const ALLOWED_EXTERNAL_TOOLS = ['7z.exe', 'es.exe'] as const
+export const ALLOWED_EXTERNAL_TOOLS = ['7z.exe'] as const
 
 export type ExternalToolName = (typeof ALLOWED_EXTERNAL_TOOLS)[number]
 
 export function isAllowedExternalTool(name: string): name is ExternalToolName {
   return (ALLOWED_EXTERNAL_TOOLS as readonly string[]).includes(name.toLowerCase())
+}
+
+/** 应用内置 7-Zip 的位置（打包配置 extraResources 已把 resources/ 原样带上） */
+function bundledSevenZip(): string | null {
+  const candidates = [
+    // 打包后：process.resourcesPath/resources/7zip/7z.exe
+    process.resourcesPath ? join(process.resourcesPath, 'resources', '7zip', '7z.exe') : '',
+    // 开发 / 单测（cwd = apps/desktop）
+    join(process.cwd(), 'resources', '7zip', '7z.exe')
+  ]
+  for (const full of candidates) {
+    if (!full) continue
+    try {
+      if (existsSync(full)) return full
+    } catch {
+      // 忽略非法路径
+    }
+  }
+  return null
 }
 
 function pathDirs(): string[] {
@@ -25,25 +43,15 @@ function pathDirs(): string[] {
     .filter(Boolean)
 }
 
-/** 常见安装目录候选（PATH 之外） */
-function candidateDirs(tool: ExternalToolName): string[] {
+/** 常见安装目录候选（PATH 之外）；内置版缺失时兜底 */
+function candidateDirs(): string[] {
   const dirs: string[] = []
   if (process.platform !== 'win32') return dirs
   const programFiles = process.env.ProgramFiles ?? 'C:\\Program Files'
   const programFilesX86 = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
   const localAppData = process.env.LOCALAPPDATA ?? ''
-  const systemDrive = process.env.SystemDrive ?? 'C:'
-  if (tool === '7z.exe') {
-    dirs.push(join(programFiles, '7-Zip'), join(programFilesX86, '7-Zip'))
-    if (localAppData) dirs.push(join(localAppData, 'Programs', '7-Zip'))
-  }
-  if (tool === 'es.exe') {
-    const roots = [programFiles, programFilesX86, localAppData, join(systemDrive, 'Tools')]
-    for (const root of roots) {
-      if (!root) continue
-      dirs.push(join(root, 'Everything'), join(root, 'Everything 1.5a'))
-    }
-  }
+  dirs.push(join(programFiles, '7-Zip'), join(programFilesX86, '7-Zip'))
+  if (localAppData) dirs.push(join(localAppData, 'Programs', '7-Zip'))
   return dirs
 }
 
@@ -60,49 +68,12 @@ function findInDirs(tool: string, dirs: string[]): string | null {
 }
 
 /**
- * 定位正在运行的 Everything 的安装目录（ES 工具通常与 Everything.exe 同目录）。
- * 通过 PowerShell 读取进程路径，只读操作。
- */
-async function findRunningEverythingDir(): Promise<string | null> {
-  if (process.platform !== 'win32') return null
-  return new Promise((resolve) => {
-    const script =
-      "$p = Get-Process -Name Everything -ErrorAction SilentlyContinue | Select-Object -First 1; " +
-      'if ($p -and $p.Path) { Split-Path -Parent $p.Path }'
-    try {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', script],
-        { timeout: 6000, windowsHide: true, encoding: 'utf8' },
-        (err, stdout) => {
-          if (err) {
-            resolve(null)
-            return
-          }
-          const dir = String(stdout).trim()
-          resolve(dir || null)
-        }
-      )
-    } catch {
-      resolve(null)
-    }
-  })
-}
-
-/**
- * 解析白名单程序的真实路径；未安装返回 null。
+ * 解析白名单程序的真实路径；未找到返回 null。
+ *
+ * 7-Zip 优先用应用内置版（免安装），缺失时回退用户本机安装。
  */
 export async function resolveExternalTool(tool: string): Promise<string | null> {
   const name = tool.toLowerCase()
   if (!isAllowedExternalTool(name)) return null
-  const found = findInDirs(name, [...pathDirs(), ...candidateDirs(name)])
-  if (found) return found
-  if (name === 'es.exe') {
-    const dir = await findRunningEverythingDir()
-    if (dir) {
-      const full = join(dir, 'es.exe')
-      if (existsSync(full)) return full
-    }
-  }
-  return null
+  return bundledSevenZip() ?? findInDirs(name, [...pathDirs(), ...candidateDirs()])
 }

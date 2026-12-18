@@ -8,8 +8,6 @@ import {
   type FileSavePathOptions,
   type FileSelectOptions,
   type FileFilter,
-  type EverythingQueryOptions,
-  type EverythingQueryResult,
   type LanLocalInfo,
   type LanPeer,
   type LanSendOptions,
@@ -78,8 +76,6 @@ export interface CapabilityHandlers {
   cancelProcess(token: string): Promise<boolean>
   /** 本机（回环地址）HTTP 请求 */
   localHttpRequest(options: LocalHttpRequestOptions): Promise<LocalHttpResponse>
-  /** Everything 索引查询（官方 SDK） */
-  everythingQuery(options: EverythingQueryOptions): Promise<EverythingQueryResult>
   /** 局域网传输：本机网络信息 */
   lanGetLocalInfo(): Promise<LanLocalInfo>
   /** 局域网传输：当前共享状态 */
@@ -218,16 +214,6 @@ export class CapabilityDispatcher {
         if (typeof opts.method === 'string') reqOpts.method = opts.method
         if (typeof opts.timeoutMs === 'number') reqOpts.timeoutMs = opts.timeoutMs
         return this.deps.handlers.localHttpRequest(reqOpts)
-      }
-      case 'everything': {
-        if (req.method !== 'query') throw new AppError('NOT_FOUND', '不支持的 Everything 方法')
-        const opts = args[0]
-        if (!isRecord(opts) || typeof opts.search !== 'string' || !opts.search.trim()) {
-          throw new AppError('INVALID_ARG', '搜索词不合法')
-        }
-        const queryOpts: EverythingQueryOptions = { search: opts.search }
-        if (typeof opts.limit === 'number') queryOpts.limit = opts.limit
-        return this.deps.handlers.everythingQuery(queryOpts)
       }
       case 'lan': {
         switch (req.method) {

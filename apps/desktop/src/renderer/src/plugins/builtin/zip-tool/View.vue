@@ -322,7 +322,7 @@ const listingSize = computed(() => listing.value.reduce((sum, e) => sum + e.size
       v-else-if="sevenZipMissing"
       type="warning"
       :bordered="false"
-      title="未找到 7z.exe，请先安装 7-Zip（https://7-zip.org/download.html）后重试"
+      title="内置 7-Zip 缺失且本机也未安装：请重新安装应用，或到 https://7-zip.org 下载安装 7-Zip 后重试"
     />
 
     <n-tabs v-model:value="tab" type="line" animated>

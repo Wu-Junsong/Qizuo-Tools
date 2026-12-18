@@ -27,7 +27,7 @@ const getContent = (f) => {
 console.log(`asar 文件总数：${files.length}`)
 
 // ---- 1. 路径检查：渲染层 chunk ----
-const pluginChunks = ['url-codec', 'cron-builder', 'code-scanner', 'batch-rename', 'zip-tool', 'file-search', 'md-preview']
+const pluginChunks = ['url-codec', 'cron-builder', 'code-scanner', 'batch-rename', 'zip-tool', 'md-preview']
 const assets = files.filter((f) => f.path.includes('renderer/assets/'))
 console.log('\n渲染层 chunk：')
 let pathPass = 0
@@ -53,7 +53,6 @@ const contentChecks = [
   ['自研 Cron 解析器', 'parseCronExpression'],
   ['批量重命名规则', 'previewRename'],
   ['7z 命令拼装', 'buildCompressCommand'],
-  ['Everything 输出解析', 'parseEsOutput'],
   ['ZXing 识别解码', 'MultiFormatReader']
 ]
 

@@ -1,0 +1,4 @@
+本目录内置 7-Zip 命令行工具（7z.exe / 7z.dll），来自 Igor Pavlov 的 7-Zip（https://www.7-zip.org）。
+
+7-Zip 为 LGPL 许可的自由软件，允许随应用再分发；许可证全文见 https://www.7-zip.org/license.txt。
+版本与本机安装版一致，可通过 `7z.exe` 的“关于”对话框或官网获取版本信息。

@@ -7,8 +7,6 @@ import { basename, dirname, extname, join } from 'node:path'
 import {
   AppError,
   type DirEntry,
-  type EverythingQueryOptions,
-  type EverythingQueryResult,
   type LanLocalInfo,
   type LanPeer,
   type LanSendOptions,
@@ -41,7 +39,6 @@ import {
 import type { Logger } from '../shared/logger'
 import type { CapabilityHandlers } from './index'
 import { isAllowedExternalTool, resolveExternalTool } from './external-tools'
-import { queryEverything } from './everything-sdk'
 import { PathGrantRegistry } from './path-grants'
 import type { LanTransferService } from '../services/lan-transfer-service'
 
@@ -351,7 +348,7 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
       return resolveExternalTool(name)
     },
 
-    /** 执行白名单外部程序（7z.exe / es.exe），路径由宿主解析 */
+    /** 执行白名单外部程序（7z.exe，优先用应用内置版），路径由宿主解析 */
     async execProcess(options: ProcessExecOptions): Promise<ProcessExecResult> {
       const name = typeof options?.command === 'string' ? options.command.trim().toLowerCase() : ''
       if (!isAllowedExternalTool(name)) {
@@ -425,15 +422,6 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
         throw new AppError('PERMISSION_DENIED', '仅允许访问本机地址（localhost / 127.0.0.1）')
       }
       return requestLoopback(url, options.method ?? 'GET', options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS)
-    },
-
-    /** Everything 索引查询（官方 SDK） */
-    async everythingQuery(options: EverythingQueryOptions): Promise<EverythingQueryResult> {
-      const search = typeof options?.search === 'string' ? options.search : ''
-      if (!search.trim()) throw new AppError('INVALID_ARG', '搜索关键词不能为空')
-      const limit = typeof options?.limit === 'number' ? options.limit : 200
-      const result = queryEverything(search, limit)
-      return { hits: result.hits, total: result.total }
     },
 
     /* ------------------------- 局域网传输（lan 能力） ------------------------- */

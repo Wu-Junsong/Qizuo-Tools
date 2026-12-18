@@ -594,7 +594,6 @@ describe('CapabilityDispatcher', () => {
       execProgress: vi.fn(async () => ({ running: false, percent: -1, text: '' })),
       cancelProcess: vi.fn(async () => false),
       localHttpRequest: vi.fn(async () => ({ status: 200, body: '', headers: {} })),
-      everythingQuery: vi.fn(async () => ({ hits: [], total: 0 })),
       lanGetLocalInfo: vi.fn(async () => ({ hostname: 'test', ips: ['127.0.0.1'] })),
       lanShareState: vi.fn(async () => ({
         running: false,
@@ -688,7 +687,6 @@ describe('CapabilityDispatcher', () => {
       execProgress: vi.fn(async () => ({ running: false, percent: -1, text: '' })),
       cancelProcess: vi.fn(async () => false),
       localHttpRequest: vi.fn(async () => ({ status: 200, body: '', headers: {} })),
-      everythingQuery: vi.fn(async () => ({ hits: [], total: 0 })),
       lanGetLocalInfo: vi.fn(async () => ({ hostname: 'test', ips: ['127.0.0.1'] })),
       lanShareState: vi.fn(async () => ({
         running: false,

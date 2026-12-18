@@ -15,7 +15,7 @@ Qizuo 工具箱：**插件式本地桌面工具箱**（Windows / macOS）。核�
 | `apps/api/Qizuo` | 后端 API（预留，目前为脚手架） | .NET 9 / ASP.NET Core |
 | `packages/ui` | 共享 UI 层（Naive UI + xicons 封装，`Qz` 组件） | Vue 3 + TypeScript |
 | `packages/plugin-sdk` | 插件 SDK：类型契约、错误码、manifest 校验、能力定义（单一真源） | TypeScript |
-| `docs/` | PRD、技术方案（02/03）、实施进度与实测记录（04）、插件开发指南 | Markdown |
+| `docs/` | 插件开发指南 | Markdown |
 | `deploy/` | 打包产物目录与示例插件（`deploy/examples/sample-plugin`） | — |
 | `scripts/` | 仓库级脚本（边界检查、清理等） | Node.js |
 
@@ -38,14 +38,12 @@ Node >= 22.12，包管理固定 pnpm（`packageManager: pnpm@10.18.0`）。
 - **TypeScript 全栈**：apps/desktop、apps/web、packages/* 均为 TS；渲染层 Vue 组件用 `<script setup lang="ts">`。
 - **SDK 是单一真源**：错误码与文案（`plugin-sdk/src/errors.ts`）、通道常量（`channels.ts`）、能力类型（`capability.ts`）、manifest 校验（`validate.ts`）。改契约先改 SDK，再同步 main / renderer。
 - **边界检查**：`pnpm check:boundaries` 会扫描跨层引用（如 renderer 不得直接 import main）；新增跨层依赖前先确认脚本规则。
-- **文档同步**：功能落地后回写 `docs/04-实施进度.md`；`docs/02、03` 为技术方案，行为变更需同步。
+- **文档同步**：踩到新坑回写 `docs/踩坑记录.md`，避免重复踩。
 - **Git 约定**：所有改动默认**暂不提交、不推送**，等待用户明确要求；合并 main 后删除特性分支，保持提交线干净。
-- **不要动**：`apps/desktop/resources/sdk/Everything64.dll`（官方 SDK 组件）、`pnpm-lock.yaml`（由 pnpm 管理）。
+- **不要动**：`pnpm-lock.yaml`（由 pnpm 管理）。
 
 ## 5. 必读文档
 
-1. `docs/01-PRD.md` — 产品需求与红线（§7.7 文案表等）
-2. `docs/02-技术方案与开发步骤.md` / `docs/03-项目落地方案.md` — 架构与阶段任务
-3. `docs/04-实施进度.md` — 当前进度、实测结论、踩坑记录（新会话先读 §4 末尾几节）
-4. `docs/plugin-dev-guide.md` — 插件开发指南
-5. 子应用 `AGENTS.md` — 见各目录
+1. `docs/踩坑记录.md` — 踩坑与绕过方案（动手前先扫一遍，能省大量排查时间）
+2. `docs/plugin-dev-guide.md` — 插件开发指南
+3. 子应用 `AGENTS.md` — 见各目录

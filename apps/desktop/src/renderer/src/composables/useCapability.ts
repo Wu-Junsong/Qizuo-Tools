@@ -2,8 +2,6 @@ import {
   PermissionDeniedError,
   type CapabilityId,
   type DirEntry,
-  type EverythingQueryOptions,
-  type EverythingQueryResult,
   type FileOpenOptions,
   type FileSaveOptions,
   type FileSavePathOptions,
@@ -170,11 +168,6 @@ export function createToolContext(pluginId: string): ToolContext {
     localHttp: {
       request: async (options: LocalHttpRequestOptions): Promise<LocalHttpResponse> => {
         return (await invoke('localHttp', 'request', [options])) as LocalHttpResponse
-      }
-    },
-    everything: {
-      query: async (options: EverythingQueryOptions): Promise<EverythingQueryResult> => {
-        return (await invoke('everything', 'query', [options])) as EverythingQueryResult
       }
     },
     lan: {

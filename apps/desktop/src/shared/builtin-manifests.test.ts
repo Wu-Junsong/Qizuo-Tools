@@ -45,7 +45,6 @@ describe('内置插件 manifest', () => {
       'process.progress',
       'process.cancel',
       'localHttp.request',
-      'everything.query',
       'lan.getLocalInfo',
       'lan.shareState',
       'lan.startShare',
