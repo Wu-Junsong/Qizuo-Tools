@@ -20,6 +20,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/manager/plugin/:id', name: 'manager-detail', component: ManagerView, props: true },
   { path: '/settings', name: 'settings', component: SettingsView },
   { path: '/about', name: 'about', component: AboutView },
+  { path: '/overlay/screenshot', name: 'overlay-screenshot', component: () => import('@/overlays/ScreenshotOverlay.vue') },
+  { path: '/overlay/color-pick', name: 'overlay-color-pick', component: () => import('@/overlays/ColorPickOverlay.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

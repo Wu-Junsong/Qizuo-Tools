@@ -213,6 +213,7 @@ async function copy(value: string, label: string): Promise<void> {
   display: flex;
   align-items: center;
   gap: var(--qz-s2);
+  padding-bottom: 7px;
 }
 
 .url-tool__mode {
@@ -224,6 +225,7 @@ async function copy(value: string, label: string): Promise<void> {
   align-items: center;
   gap: var(--qz-s2);
   flex-wrap: wrap;
+  padding-top: 7px;
 }
 
 .url-tool__output {

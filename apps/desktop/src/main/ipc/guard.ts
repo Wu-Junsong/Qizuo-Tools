@@ -1,6 +1,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   AppError,
+  CH,
   MSG,
   STANDALONE_ALLOWED,
   type IpcResult
@@ -8,6 +9,9 @@ import {
 import { getRuntime } from '../runtime'
 import { mapSqliteError } from '../db/errors'
 import type { WindowMeta } from '../app/window-manager'
+
+/** 覆盖层窗口（截图框选）允许调用的通道：仅取本屏画面与提交结果 */
+const OVERLAY_ALLOWED: ReadonlySet<string> = new Set<string>([CH.OVERLAY_GET, CH.OVERLAY_DONE])
 
 function verifySender(event: IpcMainInvokeEvent, channel: string): WindowMeta {
   const runtime = getRuntime()
@@ -17,6 +21,9 @@ function verifySender(event: IpcMainInvokeEvent, channel: string): WindowMeta {
   }
   if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) {
     throw new AppError('PERMISSION_DENIED', '拒绝来自子框架的调用')
+  }
+  if (meta.kind === 'overlay' && !OVERLAY_ALLOWED.has(channel)) {
+    throw new AppError('PERMISSION_DENIED', '覆盖层窗口只允许截图相关通道')
   }
   if (meta.kind === 'tool' && !STANDALONE_ALLOWED.has(channel)) {
     throw new AppError('PERMISSION_DENIED', MSG.WINDOW_UNSUPPORTED)
@@ -44,6 +51,11 @@ export function handleInvoke<T>(
     } catch (err) {
       const mapped = mapSqliteError(err)
       runtime.logger.warn('ipc-failed', `${channel} code=${mapped.code} message=${mapped.message}`)
+      // 原始错误单独记一条（含堆栈），否则像"操作失败"这类映射消息无法定位真因
+      runtime.logger.warn(
+        'ipc-error-detail',
+        err instanceof Error ? (err.stack ?? err.message) : String(err)
+      )
       return { code: mapped.code, message: mapped.message }
     }
   })

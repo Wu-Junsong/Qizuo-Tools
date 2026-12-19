@@ -13,6 +13,7 @@ import type { NotificationService } from './services/notification-service'
 import type { ShortcutService } from './services/shortcut-service'
 import type { AutostartService } from './services/autostart-service'
 import type { TrayService } from './services/tray-service'
+import type { ScreenshotOverlayService } from './services/screenshot-overlay'
 import type { McpService } from './mcp/service'
 import type { PluginsRepo } from './repositories/plugins-repo'
 import type { PermissionsRepo } from './repositories/permissions-repo'
@@ -41,6 +42,7 @@ export interface Runtime {
   windows: WindowManager
   tray: TrayService
   mcp: McpService
+  screenshotOverlay: ScreenshotOverlayService
   isQuitting(): boolean
   setQuitting(value: boolean): void
 }

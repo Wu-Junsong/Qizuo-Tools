@@ -121,6 +121,15 @@ export function createToolContext(pluginId: string): ToolContext {
         await invoke('clipboard', 'writeText', [text])
       },
       writeImage: async (dataUrl: string): Promise<void> => {
+        // Electron 45 的主进程 ClipboardItem 转不了 Node Blob（运行时抛 INTERNAL_ERROR），
+        // 图片写入走渲染进程的 Web Clipboard API；失败再回退主进程通道兜底
+        try {
+          const blob = await (await fetch(dataUrl)).blob()
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })])
+          return
+        } catch {
+          // 回退
+        }
         await invoke('clipboard', 'writeImage', [dataUrl])
       }
     },
@@ -140,6 +149,12 @@ export function createToolContext(pluginId: string): ToolContext {
     screenColor: {
       snapshot: async (options?: ScreenSnapshotOptions): Promise<ScreenSnapshot> => {
         return (await invoke('screenColor', 'snapshot', options ? [options] : [])) as ScreenSnapshot
+      },
+      capture: async (): Promise<string | null> => {
+        return (await invoke('screenColor', 'capture', [])) as string | null
+      },
+      pickColor: async (): Promise<string | null> => {
+        return (await invoke('screenColor', 'pickColor', [])) as string | null
       }
     },
     mcp: {

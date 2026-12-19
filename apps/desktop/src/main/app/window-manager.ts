@@ -11,7 +11,7 @@ import {
 import type { Logger } from '../shared/logger'
 import type { SettingsStore } from '../services/settings-store'
 
-export type WindowMeta = { kind: 'main' } | { kind: 'tool'; pluginId: string }
+export type WindowMeta = { kind: 'main' } | { kind: 'tool'; pluginId: string } | { kind: 'overlay' }
 
 export interface WindowManagerDeps {
   settings: SettingsStore
@@ -202,6 +202,48 @@ export class WindowManager {
   closeToolWindow(pluginId: string): void {
     const win = this.toolWindows.get(pluginId)
     if (win && !win.isDestroyed()) win.close()
+  }
+
+  /**
+   * 创建截图覆盖窗口：无边框、置顶（screen-saver 级）、恰好铺满指定显示器，
+   * 加载覆盖层路由（截图框选 / 放大镜取色）。覆盖层渲染进程只能访问 OVERLAY 通道（见 ipc/guard.ts）。
+   */
+  createOverlayWindow(
+    bounds: { x: number; y: number; width: number; height: number },
+    route = '/overlay/screenshot'
+  ): BrowserWindow {
+    const win = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      frame: false,
+      show: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      backgroundColor: '#000000',
+      alwaysOnTop: true,
+      webPreferences: {
+        preload: this.deps.preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
+        backgroundThrottling: false
+      }
+    })
+    win.setAlwaysOnTop(true, 'screen-saver')
+    const wcId = win.webContents.id
+    this.metas.set(wcId, { kind: 'overlay' })
+    win.on('closed', () => {
+      this.metas.delete(wcId)
+    })
+    this.loadRenderer(win, route)
+    return win
   }
 
   /** 退出前关闭全部独立工具窗口 */
@@ -396,6 +438,9 @@ export class WindowManager {
 
   private saveBounds(win: BrowserWindow): void {
     if (win.isDestroyed()) return
+    // 退出流程里 before-quit 已经关掉了数据库，此时再写设置会抛
+    // "database is not open"（脚本化退出、托盘退出都会命中）
+    if (this.deps.isQuitting()) return
     const maximized = win.isMaximized()
     const b = maximized ? win.getNormalBounds() : win.getBounds()
     this.deps.settings.patchInternal({

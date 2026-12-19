@@ -38,6 +38,8 @@ describe('内置插件 manifest', () => {
       'shell.openExternal',
       'systemInfo.get',
       'screenColor.snapshot',
+      'screenColor.capture',
+      'screenColor.pickColor',
       'mcp.listServers',
       'mcp.callTool',
       'process.exec',

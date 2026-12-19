@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
-import type { ScreenSnapshot } from '@qizuo/plugin-sdk'
+import { computed, onMounted, ref } from 'vue'
 import {
   AddOutline,
   ColorPaletteOutline,
@@ -9,23 +8,18 @@ import {
   NButton,
   NEmpty,
   NIcon,
-  NInput,
-  NModal,
-  RefreshOutline
+  NInput
 } from '@qizuo/ui'
 import { useToolContext } from '@/composables/useCapability'
 import { useToastStore } from '@/stores/toast'
 import { copyText } from '@/utils/clipboard'
 import {
-  clickToPixel,
   contrastColor,
   formatHsl,
   formatRgb,
   hexToRgb,
   normalizeHex,
-  pixelToHex,
-  rgbToHsl,
-  type PixelPoint
+  rgbToHsl
 } from '@shared/toolkit/color'
 
 interface EyeDropperResult {
@@ -38,12 +32,6 @@ interface EyeDropperCtor {
   new (): EyeDropperInstance
 }
 
-/** 放大镜取样窗口边长（像素格数） */
-const ZOOM_SIZE = 9
-
-const ctx = useToolContext()
-const toast = useToastStore()
-
 const current = ref('#0A84FF')
 const manualInput = ref('#0A84FF')
 const palette = ref<string[]>([])
@@ -51,17 +39,8 @@ const recent = ref<string[]>([])
 const error = ref('')
 const busy = ref(false)
 
-const showSnapshot = ref(false)
-const capturing = ref(false)
-const snapshot = ref<ScreenSnapshot | null>(null)
-const snapshotImg = ref<HTMLImageElement | null>(null)
-const zoomCanvas = ref<HTMLCanvasElement | null>(null)
-/** 截图原始像素数据（一次性读取，之后 mousemove 直接查表） */
-const pixels = ref<{ data: Uint8ClampedArray; width: number; height: number } | null>(null)
-/** 鼠标当前指向的像素 */
-const hoverPoint = ref<PixelPoint | null>(null)
-/** 鼠标在图片上的位置（CSS 像素，用于定位放大镜） */
-const hoverOffset = ref<{ x: number; y: number } | null>(null)
+const ctx = useToolContext()
+const toast = useToastStore()
 
 const rgb = computed(() => hexToRgb(current.value))
 const hsl = computed(() => (rgb.value ? rgbToHsl(rgb.value) : { h: 0, s: 0, l: 0 }))
@@ -69,17 +48,6 @@ const textColor = computed(() => contrastColor(current.value))
 const eyeDropperSupported = computed(
   () => typeof (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper === 'function'
 )
-const hoverHex = computed(() => {
-  const px = pixels.value
-  const point = hoverPoint.value
-  if (!px || !point) return null
-  return pixelToHex(px.data, px.width, point)
-})
-const zoomStyle = computed(() => {
-  const offset = hoverOffset.value
-  if (!offset) return { display: 'none' }
-  return { left: `${offset.x}px`, top: `${offset.y}px` }
-})
 
 /* ------------------------------ 持久化 ------------------------------ */
 
@@ -124,7 +92,7 @@ async function pickByEyeDropper(): Promise<void> {
   error.value = ''
   const Ctor = (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper
   if (!Ctor) {
-    error.value = '当前环境不支持系统取色，请改用「屏幕取色」'
+    error.value = '当前环境不支持窗口内取色，请改用「屏幕取色」'
     return
   }
   busy.value = true
@@ -141,117 +109,24 @@ async function pickByEyeDropper(): Promise<void> {
 }
 
 /**
- * 屏幕取色：抓取鼠标所在显示器的完整画面，在截图上点选像素。
- *
- * 关键点：`hideWindows: true` —— 抓屏前宿主会先隐藏本应用的全部窗口、等系统重绘再截图，
- * 于是截图里没有自己的界面，取色范围真正覆盖到窗口之外的桌面与其他应用。
- * （不隐藏窗口时，本应用会把自己的界面一起拍进去，窗外区域全被自己的窗口挡住。）
+ * 屏幕取色（微信式放大镜）：
+ * 隐藏本应用窗口 → 逐屏抓取画面 → 全屏覆盖层上跟随放大镜（像素格 + 十字准星 + HEX），
+ * 单击即取该像素颜色，Esc / 右键取消。多屏时每块屏都有自己的覆盖层。
  */
-async function openSnapshot(): Promise<void> {
+async function pickByOverlay(): Promise<void> {
   error.value = ''
   busy.value = true
-  capturing.value = true
   try {
-    const snap = await ctx.screenColor.snapshot({ hideWindows: true, hideDelayMs: 260 })
-    if (!snap || !snap.dataUrl) throw new Error('未获取到屏幕画面')
-    snapshot.value = snap
-    pixels.value = null
-    hoverPoint.value = null
-    hoverOffset.value = null
-    // 抓屏期间宿主隐藏过本应用窗口，等它完全恢复显示后再弹层，
-    // 否则窗口刚恢复时弹层的过渡动画可能停在半途（Chromium 会暂停隐藏页面的动画）
-    await nextTick()
-    await new Promise((resolve) => setTimeout(resolve, 120))
-    showSnapshot.value = true
+    const hex = await ctx.screenColor.pickColor()
+    if (hex) {
+      applyColor(hex)
+      toast.success(`已取色 ${hex}`)
+    }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '截取屏幕失败'
+    error.value = err instanceof Error ? err.message : '取色失败'
   } finally {
-    capturing.value = false
     busy.value = false
   }
-}
-
-/** 截图加载完成后一次性读取原始像素，之后取色直接查表（不必每次重绘 canvas） */
-function onSnapshotLoaded(): void {
-  const img = snapshotImg.value
-  if (!img) return
-  const width = img.naturalWidth
-  const height = img.naturalHeight
-  if (!width || !height) return
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const g = canvas.getContext('2d', { willReadFrequently: true })
-  if (!g) return
-  g.drawImage(img, 0, 0)
-  const imageData = g.getImageData(0, 0, width, height)
-  pixels.value = { data: imageData.data, width, height }
-}
-
-/** 构造放大镜用的取样窗口（以命中点为中心的 ZOOM_SIZE × ZOOM_SIZE 像素块） */
-function buildZoomImage(point: PixelPoint): ImageData | null {
-  const px = pixels.value
-  if (!px) return null
-  const out = new ImageData(ZOOM_SIZE, ZOOM_SIZE)
-  const half = (ZOOM_SIZE - 1) / 2
-  for (let dy = 0; dy < ZOOM_SIZE; dy += 1) {
-    for (let dx = 0; dx < ZOOM_SIZE; dx += 1) {
-      const sx = point.x + dx - half
-      const sy = point.y + dy - half
-      const di = (dy * ZOOM_SIZE + dx) * 4
-      if (sx < 0 || sy < 0 || sx >= px.width || sy >= px.height) {
-        out.data[di + 3] = 0
-        continue
-      }
-      const si = (sy * px.width + sx) * 4
-      out.data[di] = px.data[si] ?? 0
-      out.data[di + 1] = px.data[si + 1] ?? 0
-      out.data[di + 2] = px.data[si + 2] ?? 0
-      out.data[di + 3] = 255
-    }
-  }
-  return out
-}
-
-function onSnapshotMove(event: MouseEvent): void {
-  const img = snapshotImg.value
-  const px = pixels.value
-  if (!img || !px) return
-  const rect = img.getBoundingClientRect()
-  const point = clickToPixel(event.clientX, event.clientY, rect, { width: px.width, height: px.height })
-  if (!point) {
-    hoverPoint.value = null
-    hoverOffset.value = null
-    return
-  }
-  hoverPoint.value = point
-  hoverOffset.value = { x: event.clientX - rect.left, y: event.clientY - rect.top }
-  const zoom = zoomCanvas.value
-  const zoomData = buildZoomImage(point)
-  if (zoom && zoomData) {
-    const g = zoom.getContext('2d')
-    g?.putImageData(zoomData, 0, 0)
-  }
-}
-
-function onSnapshotClick(event: MouseEvent): void {
-  const img = snapshotImg.value
-  const px = pixels.value
-  if (!img || !px) return
-  const rect = img.getBoundingClientRect()
-  const point = clickToPixel(event.clientX, event.clientY, rect, { width: px.width, height: px.height })
-  if (!point) return
-  const hex = pixelToHex(px.data, px.width, point)
-  if (!hex) return
-  applyColor(hex)
-  showSnapshot.value = false
-  toast.success(`已取色 ${hex}`)
-}
-
-function closeSnapshot(): void {
-  showSnapshot.value = false
-  hoverPoint.value = null
-  hoverOffset.value = null
 }
 
 /* ------------------------------ 调色板 ------------------------------ */
@@ -306,14 +181,14 @@ onMounted(() => {
     </div>
 
     <div class="color-tool__actions">
-      <n-button type="primary" :loading="busy" @click="openSnapshot">
+      <n-button type="primary" :loading="busy" @click="pickByOverlay">
         <template #icon>
           <n-icon :size="16" :component="ColorPaletteOutline" />
         </template>
         屏幕取色
       </n-button>
       <n-button v-if="eyeDropperSupported" :loading="busy" @click="pickByEyeDropper">
-        系统取色器
+        窗口内取色
       </n-button>
       <n-button quaternary @click="addToPalette">
         <template #icon>
@@ -325,7 +200,8 @@ onMounted(() => {
 
     <n-alert v-if="error" type="error" :bordered="false" :title="error" />
     <p class="qz-hint">
-      「屏幕取色」会先隐藏本应用窗口再抓取整块屏幕，因此<b>可以取到窗口之外的桌面与其他应用</b>上的颜色；「系统取色器」受浏览器限制，只能取本窗口内的颜色。
+      「屏幕取色」先隐藏本应用窗口再抓取屏幕（含多屏），<b>软件外的桌面与其他应用都能取</b>；
+      「窗口内取色」用的是 Chromium 内置取色放大镜，响应更快，但受浏览器限制只能取本窗口内的颜色。
     </p>
 
     <!-- 格式 -->
@@ -405,56 +281,6 @@ onMounted(() => {
         </button>
       </div>
     </section>
-
-    <!-- 截屏取色弹层 -->
-    <n-modal
-      v-model:show="showSnapshot"
-      :mask-closable="false"
-      preset="card"
-      class="color-tool__modal"
-      title="在截图上点击取色"
-      style="width: min(94vw, 1200px)"
-      @after-leave="closeSnapshot"
-    >
-      <div class="color-tool__shot">
-        <div class="color-tool__shot-inner">
-          <img
-            ref="snapshotImg"
-            :src="snapshot?.dataUrl"
-            alt="屏幕截图，点击取色"
-            draggable="false"
-            @load="onSnapshotLoaded"
-            @mousemove="onSnapshotMove"
-            @click="onSnapshotClick"
-          />
-          <canvas
-            ref="zoomCanvas"
-            class="color-tool__zoom"
-            :style="zoomStyle"
-            :width="ZOOM_SIZE"
-            :height="ZOOM_SIZE"
-          />
-        </div>
-      </div>
-      <div class="color-tool__shot-foot">
-        <span class="color-tool__shot-info">
-          {{ snapshot ? `${snapshot.width} × ${snapshot.height} 像素` : '' }}
-          <template v-if="hoverHex">
-            · 当前 {{ hoverHex }}
-          </template>
-        </span>
-        <span class="color-tool__shot-actions">
-          <n-button size="small" :loading="capturing" @click="openSnapshot">
-            <template #icon>
-              <n-icon :size="14" :component="RefreshOutline" />
-            </template>
-            重新抓取
-          </n-button>
-          <n-button size="small" quaternary @click="closeSnapshot">取消</n-button>
-        </span>
-      </div>
-      <p class="qz-hint">点击画面中的任意位置即可取色（移动鼠标可放大查看像素），Esc 关闭。</p>
-    </n-modal>
   </div>
 </template>
 
@@ -614,58 +440,5 @@ onMounted(() => {
 
 .color-tool__swatch:hover .color-tool__swatch-del {
   opacity: 1;
-}
-
-.color-tool__shot {
-  max-height: 68vh;
-  overflow: auto;
-  border-radius: var(--qz-r-sm);
-  border: 1px solid var(--qz-border);
-  background: var(--qz-bg);
-}
-
-.color-tool__shot-inner {
-  position: relative;
-  display: inline-block;
-  min-width: 100%;
-}
-
-.color-tool__shot img {
-  display: block;
-  width: 100%;
-  cursor: crosshair;
-  user-select: none;
-}
-
-.color-tool__zoom {
-  position: absolute;
-  width: 81px;
-  height: 81px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  image-rendering: pixelated;
-  border: 2px solid #ffffff;
-  border-radius: 4px;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 45%);
-}
-
-.color-tool__shot-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--qz-s2);
-  margin-top: var(--qz-s2);
-}
-
-.color-tool__shot-info {
-  font-family: var(--qz-mono);
-  font-size: var(--qz-fs-xs);
-  color: var(--qz-text-3);
-}
-
-.color-tool__shot-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--qz-s2);
 }
 </style>

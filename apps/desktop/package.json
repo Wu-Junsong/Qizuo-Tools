@@ -13,7 +13,7 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dist:win": "pnpm build && electron-builder --win --x64",
+    "dist:win": "pnpm build && electron-builder --win --x64 --dir && node ../../scripts/build-installer.mjs",
     "dist:mac": "pnpm build && electron-builder --mac"
   },
   "devDependencies": {

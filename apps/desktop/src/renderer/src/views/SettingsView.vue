@@ -12,7 +12,6 @@ import {
   NSwitch,
   NTag
 } from '@qizuo/ui'
-import UninstallDialog from '@/components/UninstallDialog.vue'
 import McpPanel from '@/components/McpPanel.vue'
 import { playNotifySound } from '@/composables/useSound'
 import { appApi, shortcutApi } from '@/services/api'
@@ -33,7 +32,7 @@ const settings = computed(() => settingsStore.settings)
 const info = computed(() => appStore.info)
 const isWindows = computed(() => !isMac())
 
-const uninstallOpen = ref(false)
+const uninstalling = ref(false)
 const editing = ref<{ scope: ShortcutScope; value: string } | null>(null)
 const savingShortcut = ref(false)
 
@@ -132,6 +131,18 @@ async function resetAllToolData(): Promise<void> {
     toast.success('已清空全部工具数据')
   } catch {
     // api 已 Toast
+  }
+}
+
+async function startUninstall(): Promise<void> {
+  uninstalling.value = true
+  try {
+    // 直接唤起卸载器：确认与清理都在卸载器里完成，应用随后自行退出
+    await appApi.uninstall()
+    toast.success(MSG.UNINSTALL_DONE)
+  } catch {
+    // api 已 Toast
+    uninstalling.value = false
   }
 }
 
@@ -392,11 +403,12 @@ async function exportDiagnostics(): Promise<void> {
           <span class="setting-row__name">卸载 Qizuo 工具箱</span>
           <span class="setting-row__desc">将删除程序、设置、工具数据、本地插件、数据库与全部备份文件，不可恢复</span>
         </div>
-        <n-button type="error" @click="uninstallOpen = true">卸载 Qizuo 工具箱…</n-button>
+        <n-button type="error" :disabled="uninstalling" @click="startUninstall">
+          {{ uninstalling ? '正在卸载…' : '卸载 Qizuo 工具箱…' }}
+        </n-button>
       </div>
     </n-card>
 
-    <UninstallDialog :open="uninstallOpen" @close="uninstallOpen = false" />
 
     <n-modal :show="editing !== null" :mask-closable="false" @update:show="onShortcutModalShow">
       <n-card

@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { MSG } from '@qizuo/plugin-sdk'
 import { NAlert, NButton, NCard } from '@qizuo/ui'
-import UninstallDialog from '@/components/UninstallDialog.vue'
 import { appApi } from '@/services/api'
 import { isMac } from '@/services/platform'
 import { useAppStore } from '@/stores/app'
@@ -14,7 +13,18 @@ const appStore = useAppStore()
 const toast = useToastStore()
 const info = computed(() => appStore.info)
 const mac = computed(() => isMac())
-const uninstallOpen = ref(false)
+const uninstalling = ref(false)
+
+async function startUninstall(): Promise<void> {
+  uninstalling.value = true
+  try {
+    // 直接唤起卸载器：确认与清理都在卸载器里完成，应用随后自行退出
+    await appApi.uninstall()
+  } catch {
+    // api 已 Toast
+    uninstalling.value = false
+  }
+}
 
 const macSteps = [
   '在「应用程序」或下载目录中右键点击 Qizuo Toolbox → 选择「打开」',
@@ -76,14 +86,14 @@ async function exportDiagnostics(): Promise<void> {
         <n-button @click="openLogDir">打开日志目录</n-button>
         <n-button @click="exportDiagnostics">导出诊断信息</n-button>
         <n-button @click="router.push('/settings')">前往设置</n-button>
-        <n-button type="error" @click="uninstallOpen = true">卸载 Qizuo 工具箱…</n-button>
+        <n-button type="error" :disabled="uninstalling" @click="startUninstall">
+          {{ uninstalling ? '正在卸载…' : '卸载 Qizuo 工具箱…' }}
+        </n-button>
       </div>
       <n-alert class="about-copy" type="default" :bordered="false">
         © 2026 Qizuo Toolbox · 本地离线 · 不收集任何数据
       </n-alert>
     </n-card>
-
-    <UninstallDialog :open="uninstallOpen" @close="uninstallOpen = false" />
   </section>
 </template>
 

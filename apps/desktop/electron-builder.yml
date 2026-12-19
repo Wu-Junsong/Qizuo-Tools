@@ -1,5 +1,9 @@
 appId: com.qizuo.toolbox
 productName: Qizuo Toolbox
+# 打包后的 exe 名：安装器里 taskkill / 快捷方式 / 自启项都按这个名字匹配。
+# 刻意用带连字符的名字：Windows 会把「反复装卸过的同名 exe」记进开始菜单的隐藏名单，
+# 换成全新文件名才会重新出现在「所有应用」里（实测同名 exe 的快捷方式一律不显示）。
+executableName: Qizuo-Toolbox
 copyright: Copyright © 2026 Qizuo
 npmRebuild: false
 nodeGypRebuild: false
@@ -11,6 +15,8 @@ files:
   - out/**/*
   - package.json
   - '!**/*.map'
+  # 开发态可能把数据库写进 out/main/data，绝不能打进安装包
+  - '!**/data/**'
 asar: true
 extraResources:
   - from: resources
@@ -26,24 +32,18 @@ extraResources:
   - from: ../../deploy/examples/sample-mac-only
     to: examples/sample-mac-only
 win:
+  # 只产出 win-unpacked 目录；安装包交给自研 NSIS 脚本
+  # apps/desktop/build/installer/custom-setup.nsi 编译（scripts/build-installer.mjs）
   target:
-    - target: nsis
+    - target: dir
       arch:
         - x64
   icon: build/icon.ico
-nsis:
-  oneClick: true
-  perMachine: false
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
-  runAfterFinish: true
-  shortcutName: Qizuo 工具箱
-  uninstallDisplayName: Qizuo 工具箱
-  deleteAppDataOnUninstall: true
-  artifactName: Qizuo-Toolbox-Setup-${version}-x64.exe
 mac:
   category: public.app-category.developer-tools
-  icon: build/icon.png
+  # mac 图标需 ≥512px（build/icon.png 仅 256，用于生成 1024 版本 icon-mac.png）
+  icon: build/icon-mac.png
+  # 未做代码签名与公证：首次打开需右键「打开」或在「系统设置 → 隐私与安全性」中放行
   identity: null
   hardenedRuntime: false
   gatekeeperAssess: false
@@ -58,10 +58,15 @@ mac:
         - x64
   artifactName: Qizuo-Toolbox-${version}-${arch}.${ext}
 dmg:
+  title: Qizuo 工具箱 ${version}
+  window:
+    width: 660
+    height: 420
+  background: build/dmg-background.png
   contents:
-    - x: 130
-      y: 220
-    - x: 410
-      y: 220
+    - x: 180
+      y: 215
+    - x: 480
+      y: 215
       type: link
       path: /Applications

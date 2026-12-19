@@ -252,12 +252,23 @@ export interface SystemInfoApi {
   get(): Promise<SystemInfo>
 }
 
-/** 屏幕快照（取色能力返回） */
-export interface ScreenSnapshot {
-  /** PNG 的 dataURL */
+/** 单个显示器的抓屏结果 */
+export interface ScreenDisplayCapture {
+  /** PNG 的 dataURL（该屏原生分辨率） */
   dataUrl: string
+  /** 该屏在虚拟桌面中的位置与尺寸（DIP 坐标，可含负值） */
+  x: number
+  y: number
   width: number
   height: number
+  /** 该屏的 DPI 缩放倍数 */
+  scaleFactor: number
+}
+
+/** 屏幕快照（全部显示器） */
+export interface ScreenSnapshot {
+  /** 各显示器的抓屏结果，渲染层按 bounds 拼成虚拟桌面大图 */
+  captures: ScreenDisplayCapture[]
 }
 
 export interface ScreenSnapshotOptions {
@@ -275,8 +286,20 @@ export interface ScreenSnapshotOptions {
 }
 
 export interface ScreenColorApi {
-  /** 截取鼠标所在显示器的画面，用于取色 */
+  /** 截取全部显示器的画面（各屏原生分辨率 + 虚拟桌面坐标），用于取色 / 截图 */
   snapshot(options?: ScreenSnapshotOptions): Promise<ScreenSnapshot>
+  /**
+   * 微信式交互截图：隐藏本应用窗口 → 抓取全部显示器 → 在每块屏上弹出全屏置顶覆盖窗口
+   * （背景就是刚抓的画面，看起来像直接在屏幕上框选）→ 用户框选并确认后，返回所选区域的
+   * PNG dataURL；取消 / 关闭覆盖层返回 null。仅确认这一个动作，保存等后续操作由插件自行完成。
+   */
+  capture(): Promise<string | null>
+  /**
+   * 微信式放大镜取色：与 capture 相同的全屏覆盖层，但光标处跟随一个放大镜
+   * （像素格 + 十字准星 + HEX 标签），单击即取该像素颜色并结束，返回 HEX 字符串；
+   * Esc / 右键取消返回 null。
+   */
+  pickColor(): Promise<string | null>
 }
 
 /* ----------------------------- 局域网传输（敏感能力） ----------------------------- */

@@ -1,6 +1,7 @@
 import { app, shell } from 'electron'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import {
   AppError,
   CH,
@@ -12,7 +13,66 @@ import {
 } from '@qizuo/plugin-sdk'
 import { getRuntime } from '../runtime'
 import { guidePath, logsDir } from '../shared/paths'
+import type { Logger } from '../shared/logger'
 import { handleInvoke, isRecord } from './guard'
+
+/**
+ * 起一个脱离父进程的后台清理器，等应用退出后再调平台卸载器。
+ * 不能在进程内直接调：安装目录里的 exe/dll 正被自己占用，卸载必然不干净。
+ */
+function spawnDetachedUninstaller(logger: Logger): boolean {
+  const installDir = dirname(process.execPath)
+
+  if (process.platform === 'win32') {
+    let uninstaller: string | null = null
+    try {
+      const hit = readdirSync(installDir).find((name) => /^Uninstall.*\.exe$/i.test(name))
+      if (hit) uninstaller = join(installDir, hit)
+    } catch {
+      // 目录读不到就按“没找到卸载器”处理
+    }
+    if (!uninstaller) return false
+    // 不能把带空格的路径直接拼进 `cmd /c "... & \"路径\" /S"`：cmd 的引号规则会把
+    // 命令切成碎片，卸载器根本不会被拉起。落一个批处理再执行才可靠。
+    const scriptPath = join(app.getPath('temp'), 'qizuo-uninstall.cmd')
+    const script = [
+      '@echo off',
+      // 等主进程完全退出后再调卸载器：timeout 在没有控制台时会直接失败，
+      // 用 waitfor 的 /t 超时当 sleep（不产生任何网络流量，比 ping 127.0.0.1 干净）
+      'waitfor /t 3 qizuoUninstallDelay >nul 2>&1',
+      // 不加 /S：直接弹卸载器自己的品牌界面，确认与清理都在那里完成
+      `start "" "${uninstaller}"`,
+      '(goto) 2>nul & del "%~f0"'
+    ].join('\r\n')
+    writeFileSync(scriptPath, script, 'utf8')
+    try {
+      // 注意：Node 18+ 出于安全修复不允许直接 spawn .cmd（会同步抛 EINVAL），
+      // 必须交给 cmd.exe 执行；路径作为独立参数传入，不会被引号规则切碎。
+      const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      })
+      child.on('error', (err) => logger.warn('uninstall-spawn-failed', err))
+      child.unref()
+    } catch (err) {
+      logger.warn('uninstall-spawn-failed', err)
+      return false
+    }
+    logger.info('uninstall-spawned', uninstaller)
+    return true
+  }
+
+  // macOS 没有 NSIS 卸载器：直接删掉 .app 与用户数据目录
+  const bundle = resolve(process.execPath, '..', '..', '..')
+  if (!bundle.endsWith('.app')) return false
+  const userData = app.getPath('userData')
+  spawn('/bin/sh', ['-c', `sleep 2; rm -rf "${bundle}" "${userData}"`], {
+    detached: true,
+    stdio: 'ignore'
+  }).unref()
+  return true
+}
 
 export function registerAppIpc(): void {
   handleInvoke<AppInfo>(CH.APP_INFO, () => {
@@ -114,8 +174,15 @@ export function registerAppIpc(): void {
     if (!app.isPackaged) {
       throw new AppError('VALIDATION_FAILED', MSG.UNINSTALL_DEV)
     }
-    // 阶段 4（T-4.05）接入 uninstall-service：关闭全部窗口 → 清自启 → 调平台卸载器 → 退出
-    throw new AppError('PLATFORM_UNSUPPORTED', '当前版本暂未启用一键卸载，敬请期待')
+    const rt = getRuntime()
+    // 不在这里关自启：卸载器会删掉 Run 登录项；用户在卸载器里取消时不该留下副作用
+    if (!spawnDetachedUninstaller(rt.logger)) {
+      throw new AppError('NOT_FOUND', '未找到卸载程序，请在「设置 → 应用 → 已安装的应用」中卸载')
+    }
+    // 标记退出，避免 close-to-tray 把窗口拦下来
+    rt.setQuitting(true)
+    setTimeout(() => app.quit(), 300)
+    return true
   })
 
   handleInvoke<boolean>(CH.APP_OPEN_GUIDE, async () => {

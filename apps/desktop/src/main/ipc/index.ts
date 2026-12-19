@@ -6,6 +6,7 @@ import { registerPluginsIpc } from './plugins.ipc'
 import { registerCapabilitiesIpc } from './capabilities.ipc'
 import { registerWindowIpc } from './window.ipc'
 import { registerMcpIpc } from './mcp.ipc'
+import { registerScreenshotOverlayIpc } from './screenshot.ipc'
 
 export function registerAllIpc(): void {
   registerAppIpc()
@@ -16,4 +17,5 @@ export function registerAllIpc(): void {
   registerCapabilitiesIpc()
   registerWindowIpc()
   registerMcpIpc()
+  registerScreenshotOverlayIpc()
 }

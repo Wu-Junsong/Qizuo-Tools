@@ -62,6 +62,10 @@ export interface CapabilityHandlers {
   openExternal(url: string): Promise<void>
   systemInfo(): SystemInfo
   snapshotScreen(options?: ScreenSnapshotOptions, callerWindowId?: number): Promise<ScreenSnapshot>
+  /** 微信式交互截图：全屏覆盖层框选，返回所选区域 dataURL；取消为 null */
+  captureInteractive(callerWindowId?: number): Promise<string | null>
+  /** 微信式放大镜取色：全屏覆盖层单击取色，返回 HEX；取消为 null */
+  pickColor(callerWindowId?: number): Promise<string | null>
   /** 列出外部 MCP server（插件用） */
   listMcpServers(): Promise<McpServerState[]>
   /** 调用外部 MCP server 的工具（插件用） */
@@ -149,9 +153,17 @@ export class CapabilityDispatcher {
         return this.deps.handlers.systemInfo()
       }
       case 'screenColor': {
-        if (req.method !== 'snapshot') throw new AppError('NOT_FOUND', '不支持的能力方法')
-        const opts = isRecord(args[0]) ? (args[0] as unknown as ScreenSnapshotOptions) : undefined
-        return this.deps.handlers.snapshotScreen(opts, callerWindowId)
+        if (req.method === 'snapshot') {
+          const opts = isRecord(args[0]) ? (args[0] as unknown as ScreenSnapshotOptions) : undefined
+          return this.deps.handlers.snapshotScreen(opts, callerWindowId)
+        }
+        if (req.method === 'capture') {
+          return this.deps.handlers.captureInteractive(callerWindowId)
+        }
+        if (req.method === 'pickColor') {
+          return this.deps.handlers.pickColor(callerWindowId)
+        }
+        throw new AppError('NOT_FOUND', '不支持的能力方法')
       }
       case 'mcp': {
         if (req.method === 'listServers') return this.deps.handlers.listMcpServers()

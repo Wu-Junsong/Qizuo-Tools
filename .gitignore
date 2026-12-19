@@ -18,3 +18,7 @@ Thumbs.db
 obj/
 bin/
 *.user
+
+# 安装器生成物（位图与逐文件清单由 scripts 生成，不入库）
+apps/desktop/build/installer/ui/
+apps/desktop/build/installer/_filelist.nsh

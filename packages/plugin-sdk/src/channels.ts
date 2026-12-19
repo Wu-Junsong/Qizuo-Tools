@@ -69,7 +69,11 @@ export const CH = {
   WINDOW_CLOSE: 'qizuo:window:close',
   WINDOW_STATE: 'qizuo:window:state',
   WINDOW_MAXIMIZED_CHANGED: 'qizuo:window:maximizedChanged',
-  SHORTCUT_VALIDATE: 'qizuo:shortcut:validate'
+  SHORTCUT_VALIDATE: 'qizuo:shortcut:validate',
+
+  // 截图覆盖层（overlay 专用窗口，仅这两个通道）
+  OVERLAY_GET: 'qizuo:overlay:get',
+  OVERLAY_DONE: 'qizuo:overlay:done'
 } as const
 
 export type Channel = (typeof CH)[keyof typeof CH]

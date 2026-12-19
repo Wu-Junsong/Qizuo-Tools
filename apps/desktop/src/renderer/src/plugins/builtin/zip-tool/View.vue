@@ -550,4 +550,9 @@ const listingSize = computed(() => listing.value.reduce((sum, e) => sum + e.size
   color: var(--qz-text-2);
   white-space: pre-wrap;
 }
+
+
+.n-switch{
+  justify-content: unset;
+}
 </style>

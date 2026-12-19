@@ -7,11 +7,11 @@ export const manifest: ToolManifest = {
   description: '截取屏幕，框选区域后保存或复制',
   icon: 'image',
   category: 'media',
-  version: '1.0.0',
+  version: '1.1.0',
   author: '官方',
   platforms: 'all',
   capabilities: [
-    { id: 'screenColor', reason: '截取屏幕画面（截图前会先隐藏本应用窗口）' },
+    { id: 'screenColor', reason: '抓取屏幕画面并在全屏覆盖层上框选截图区域（截图前会先隐藏本应用窗口）' },
     { id: 'clipboard', reason: '把截图图片复制到系统剪贴板' },
     { id: 'file', reason: '把截图保存为本地 PNG 文件' }
   ],

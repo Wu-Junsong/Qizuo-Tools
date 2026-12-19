@@ -396,7 +396,7 @@ if (opened) {
 
 | 方法 | 说明 |
 | --- | --- |
-| `snapshot(options?): Promise<{ dataUrl: string, width: number, height: number }>` | 截取**鼠标所在显示器**的当前画面，返回 PNG 的 dataURL 与实际像素尺寸 |
+| `snapshot(options?): Promise<ScreenSnapshot>` | 截取**全部显示器**的画面。返回 `captures` 数组：每个元素为 `{ dataUrl, x, y, width, height, scaleFactor }`——该屏原生分辨率的 PNG dataURL + 它在虚拟桌面中的位置（DIP，可含负值）与 DPI 缩放倍数。多屏使用时自己按坐标把各屏拼到一张 canvas 上 |
 
 `options` 可选字段：
 
@@ -411,11 +411,11 @@ if (opened) {
 // 需在 manifest 声明 "screenColor" 能力
 const snap = await ctx.screenColor.snapshot({ hideWindows: true })
 const img = new Image()
-img.src = snap.dataUrl
+img.src = snap.captures[0].dataUrl      // 多屏时按 captures[i].x/y 拼接后再取色
 await img.decode()
 const canvas = document.createElement('canvas')
-canvas.width = snap.width
-canvas.height = snap.height
+canvas.width = img.naturalWidth
+canvas.height = img.naturalHeight
 const g = canvas.getContext('2d', { willReadFrequently: true })
 g.drawImage(img, 0, 0)
 const d = g.getImageData(x, y, 1, 1).data          // x / y 为截图内的像素坐标

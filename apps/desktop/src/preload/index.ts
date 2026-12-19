@@ -66,6 +66,11 @@ const api: QizuoApi = {
   cap: {
     invoke: (req: CapabilityRequest) => invoke(CH.CAP_INVOKE, req)
   },
+  overlay: {
+    get: () => invoke(CH.OVERLAY_GET),
+    done: (payload: { cancelled: boolean; dataUrl?: string; hex?: string }) =>
+      invoke(CH.OVERLAY_DONE, payload)
+  },
   mcp: {
     status: () => invoke(CH.MCP_STATUS),
     listTools: () => invoke(CH.MCP_LIST_TOOLS),

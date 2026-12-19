@@ -25,11 +25,6 @@ export function examplesDir(): string {
 }
 
 /**
- * 业务数据根目录（数据库 / 日志 / 本地插件 / 备份都在这里）：
- * - 打包后：安装目录/data（绿色式，随安装目录走，不写系统 AppData）
- * - 开发时：apps/desktop/data（同样离开 AppData，便于查看与清理）
- */
-/**
  * MCP stdio 入口（纯 Node CLI）的路径。
  * - 打包后：process.resourcesPath/mcp/cli.mjs（随安装包分发的 extraResource）
  * - 开发时：apps/desktop/out/mcp/cli.mjs
@@ -40,8 +35,16 @@ export function mcpCliPath(): string {
     : join(app.getAppPath(), 'out', 'mcp', 'cli.mjs')
 }
 
+/**
+ * 业务数据根目录（数据库 / 日志 / 本地插件 / 备份都在这里）：
+ * - 打包后：系统用户数据目录下的 data
+ *   Windows: %APPDATA%\Qizuo Toolbox\data
+ *   macOS:   ~/Library/Application Support/Qizuo Toolbox/data
+ *   不能放在安装目录：macOS 的 .app 包内只读，且卸载删目录时会连带删掉用户数据
+ * - 开发时：apps/desktop/data（离开 AppData，便于查看与清理）
+ */
 export function dataRootDir(): string {
-  return app.isPackaged ? join(dirname(app.getPath('exe')), 'data') : join(app.getAppPath(), 'data')
+  return app.isPackaged ? join(app.getPath('userData'), 'data') : join(app.getAppPath(), 'data')
 }
 
 export function isDirWritable(dir: string): boolean {

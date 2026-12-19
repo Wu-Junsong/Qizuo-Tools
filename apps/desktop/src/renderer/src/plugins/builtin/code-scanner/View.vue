@@ -31,7 +31,7 @@ const tab = ref('generate')
 
 /* -------------------------------- 生成 -------------------------------- */
 const kind = ref<CodeKind>('qr')
-const content = ref('https://www.workbuddy.cn')
+const content = ref('https://www.baidu.com')
 const qrSize = ref(240)
 const qrMargin = ref(2)
 const qrLevel = ref<'L' | 'M' | 'Q' | 'H'>('M')
@@ -118,35 +118,38 @@ onMounted(() => {
   void render()
 })
 
-/** 导出 PNG（二维码走 canvas，条码走 SVG 转图片） */
+/** 生成当前二维码/条码的 PNG dataURL（二维码走 canvas，条码走 SVG 转图片） */
+async function renderPngDataUrl(): Promise<string | null> {
+  if (isQr.value) {
+    const canvas = qrCanvas.value
+    if (!canvas) return null
+    return canvas.toDataURL('image/png')
+  }
+  const svg = barSvg.value
+  if (!svg) return null
+  const xml = new XMLSerializer().serializeToString(svg)
+  const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await loadImage(url)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, img.naturalWidth)
+    canvas.height = Math.max(1, img.naturalHeight)
+    const ctx2d = canvas.getContext('2d')
+    if (!ctx2d) return null
+    ctx2d.fillStyle = 'white'
+    ctx2d.fillRect(0, 0, canvas.width, canvas.height)
+    ctx2d.drawImage(img, 0, 0)
+    return canvas.toDataURL('image/png')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 async function exportPng(): Promise<void> {
   try {
-    let dataUrl: string
-    if (isQr.value) {
-      const canvas = qrCanvas.value
-      if (!canvas) return
-      dataUrl = canvas.toDataURL('image/png')
-    } else {
-      const svg = barSvg.value
-      if (!svg) return
-      const xml = new XMLSerializer().serializeToString(svg)
-      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      try {
-        const img = await loadImage(url)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, img.naturalWidth)
-        canvas.height = Math.max(1, img.naturalHeight)
-        const ctx2d = canvas.getContext('2d')
-        if (!ctx2d) return
-        ctx2d.fillStyle = 'white'
-        ctx2d.fillRect(0, 0, canvas.width, canvas.height)
-        ctx2d.drawImage(img, 0, 0)
-        dataUrl = canvas.toDataURL('image/png')
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-    }
+    const dataUrl = await renderPngDataUrl()
+    if (!dataUrl) return
     const bytes = dataUrlToBytes(dataUrl)
     const saved = await ctx.file.saveFile({
       suggestedName: `code-${Date.now()}.png`,
@@ -156,6 +159,17 @@ async function exportPng(): Promise<void> {
     if (saved) toast.success('已保存图片')
   } catch (err) {
     toast.error(err instanceof Error ? err.message : '导出失败')
+  }
+}
+
+async function copyPng(): Promise<void> {
+  try {
+    const dataUrl = await renderPngDataUrl()
+    if (!dataUrl) return
+    await ctx.clipboard.writeImage(dataUrl)
+    toast.success('已复制图片')
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : '复制图片失败')
   }
 }
 
@@ -321,7 +335,13 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="code-tool__actions">
-          <n-button size="small" type="primary" secondary @click="exportPng">
+          <n-button size="small" type="primary" secondary @click="copyPng">
+            <template #icon>
+              <n-icon :size="15" :component="CopyOutline" />
+            </template>
+            复制 PNG
+          </n-button>
+          <n-button size="small" secondary @click="exportPng">
             <template #icon>
               <n-icon :size="15" :component="DownloadOutline" />
             </template>
@@ -387,6 +407,14 @@ onBeforeUnmount(() => {
   gap: var(--qz-s3);
 }
 
+/* 两个 Tab 内容区统一纵向节奏：元素间距一律 s3，替代零散的 margin-top */
+.code-tool :deep(.n-tab-pane) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qz-s3);
+  padding-top: var(--qz-s2);
+}
+
 .code-tool__row {
   display: flex;
   align-items: center;
@@ -407,7 +435,6 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: var(--qz-s3);
-  margin-top: var(--qz-s1);
 }
 
 .code-tool__field {
@@ -485,7 +512,6 @@ onBeforeUnmount(() => {
 }
 
 .code-tool__scan-preview {
-  margin-top: var(--qz-s3);
   padding: var(--qz-s3);
   border: 1px solid var(--qz-border);
   border-radius: var(--qz-r-md);
@@ -499,7 +525,6 @@ onBeforeUnmount(() => {
 }
 
 .code-tool__result {
-  margin-top: var(--qz-s3);
   padding: var(--qz-s3);
   border: 1px solid var(--qz-border);
   border-radius: var(--qz-r-md);
@@ -514,15 +539,11 @@ onBeforeUnmount(() => {
 }
 
 .code-tool__result-text {
-  margin: var(--qz-s2) 0 0;
+  margin: 0;
   font-family: var(--qz-mono);
   font-size: var(--qz-fs-sm);
   color: var(--qz-text);
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-.code-tool__empty {
-  margin-top: var(--qz-s3);
 }
 </style>

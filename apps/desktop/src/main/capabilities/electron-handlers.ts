@@ -1,4 +1,4 @@
-import { app, clipboard, desktopCapturer, dialog, screen, shell } from 'electron'
+import { app, clipboard, dialog, shell } from 'electron'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { readdir, rename as renamePath, rm, stat, writeFile } from 'node:fs/promises'
@@ -39,8 +39,10 @@ import {
 import type { Logger } from '../shared/logger'
 import type { CapabilityHandlers } from './index'
 import { isAllowedExternalTool, resolveExternalTool } from './external-tools'
+import { captureAllDisplays } from './screen-capture'
 import { PathGrantRegistry } from './path-grants'
 import type { LanTransferService } from '../services/lan-transfer-service'
+import type { ScreenshotOverlayService } from '../services/screenshot-overlay'
 
 export interface ElectronHandlerDeps {
   logger: Logger
@@ -56,6 +58,8 @@ export interface ElectronHandlerDeps {
   }
   /** 局域网共享 / 直传服务（插件通过 lan 能力调用） */
   lan?: LanTransferService
+  /** 微信式交互截图服务（screenColor.capture） */
+  screenshotOverlay: ScreenshotOverlayService
 }
 
 /** 隐藏窗口后等待系统重绘的默认时长（毫秒） */
@@ -317,7 +321,7 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
         await delay(options?.hideDelayMs ?? DEFAULT_CAPTURE_DELAY_MS)
       }
       try {
-        return await captureScreen(deps)
+        return await captureAllDisplays(deps.logger)
       } finally {
         if (shouldHide) {
           try {
@@ -332,6 +336,16 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
     async listMcpServers(): Promise<McpServerState[]> {
       if (!deps.mcp) return []
       return deps.mcp.listServers()
+    },
+
+    /** 微信式交互截图：全屏覆盖层框选，返回所选区域 dataURL；取消为 null */
+    async captureInteractive(callerWindowId?: number): Promise<string | null> {
+      return deps.screenshotOverlay.start('screenshot', callerWindowId)
+    },
+
+    /** 微信式放大镜取色：全屏覆盖层单击取色，返回 HEX；取消为 null */
+    async pickColor(callerWindowId?: number): Promise<string | null> {
+      return deps.screenshotOverlay.start('pick', callerWindowId)
     },
 
     async callMcpTool(request: McpCallRequest): Promise<McpToolResult> {
@@ -465,39 +479,6 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
       }
       return deps.lan.sendToPeer(options)
     }
-  }
-}
-
-/** 抓取鼠标所在显示器的完整画面 */
-async function captureScreen(deps: ElectronHandlerDeps): Promise<ScreenSnapshot> {
-  try {
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    const size = display.size
-    const scale = display.scaleFactor || 1
-    const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: {
-        width: Math.max(1, Math.round(size.width * scale)),
-        height: Math.max(1, Math.round(size.height * scale))
-      }
-    })
-    if (sources.length === 0) throw new AppError('INTERNAL_ERROR', '未找到可截取的屏幕')
-    const matched = sources.find((s) => s.display_id === String(display.id))
-    const source = matched ?? sources[0]
-    if (!source) throw new AppError('INTERNAL_ERROR', '未找到可截取的屏幕')
-    const thumb = source.thumbnail
-    if (!thumb || thumb.isEmpty()) {
-      throw new AppError(
-        'PERMISSION_DENIED',
-        '系统未授予录屏权限，无法截取屏幕（macOS 请在「系统设置 → 隐私与安全性 → 屏幕录制」中允许本应用）'
-      )
-    }
-    const actual = thumb.getSize()
-    return { dataUrl: thumb.toDataURL(), width: actual.width, height: actual.height }
-  } catch (err) {
-    if (err instanceof AppError) throw err
-    deps.logger.warn('screen-snapshot-failed', err)
-    throw new AppError('INTERNAL_ERROR', '截取屏幕失败')
   }
 }
 

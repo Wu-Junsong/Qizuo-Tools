@@ -24,6 +24,7 @@ import { NotificationService } from '../services/notification-service'
 import { TrayService } from '../services/tray-service'
 import { PluginInstaller } from '../services/plugin-installer'
 import { LanTransferService } from '../services/lan-transfer-service'
+import { ScreenshotOverlayService } from '../services/screenshot-overlay'
 import { CapabilityDispatcher } from '../capabilities'
 import { createElectronCapabilityHandlers } from '../capabilities/electron-handlers'
 import { McpService } from '../mcp/service'
@@ -176,6 +177,9 @@ async function start(): Promise<void> {
     log: (event, detail) => logger.info(event, detail)
   })
 
+  // 微信式交互截图：全屏覆盖层框选（screenColor.capture）
+  const screenshotOverlay = new ScreenshotOverlayService({ windows, logger })
+
   const capabilities = new CapabilityDispatcher({
     permissions,
     storage,
@@ -185,6 +189,7 @@ async function start(): Promise<void> {
       // 抓屏前隐藏本应用窗口，取色才能覆盖窗口之外的桌面
       hideWindows: () => windows.hideWindowsForCapture(),
       showWindows: (focusWindowId) => windows.restoreWindowsAfterCapture(focusWindowId),
+      screenshotOverlay,
       // 插件通过 mcp 能力调用外部 MCP server
       mcp: {
         listServers: async () => mcp.listServers(),
@@ -243,6 +248,7 @@ async function start(): Promise<void> {
     windows,
     tray,
     mcp,
+    screenshotOverlay,
     isQuitting: () => quitting,
     setQuitting: (value) => {
       quitting = value

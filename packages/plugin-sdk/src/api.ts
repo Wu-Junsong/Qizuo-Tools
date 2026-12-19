@@ -67,6 +67,11 @@ export interface QizuoApi {
   readonly cap: {
     invoke(req: CapabilityRequest): Promise<IpcResult<unknown>>
   }
+  /** 截图覆盖层专用：覆盖窗口渲染进程向宿主取本屏截图、提交框选/取色结果（主/工具窗口调用会被拒绝） */
+  readonly overlay: {
+    get(): Promise<IpcResult<{ dataUrl: string; mode: 'screenshot' | 'pick' } | null>>
+    done(payload: { cancelled: boolean; dataUrl?: string; hex?: string }): Promise<IpcResult<boolean>>
+  }
   /** MCP：宿主服务状态、外部 MCP server 管理、已注册工具清单 */
   readonly mcp: {
     status(): Promise<IpcResult<McpStatus>>

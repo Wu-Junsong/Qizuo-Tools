@@ -12,7 +12,7 @@ export const manifest: ToolManifest = {
   author: '官方',
   platforms: 'all',
   capabilities: [
-    { id: 'screenColor', reason: '截取屏幕画面以便从任意位置取色' },
+    { id: 'screenColor', reason: '抓取屏幕画面并在全屏覆盖层上放大镜取色（取色前会先隐藏本应用窗口）' },
     { id: 'storage', reason: '把收藏的颜色与最近取色长期保存在本地' }
   ],
   builtin: true,

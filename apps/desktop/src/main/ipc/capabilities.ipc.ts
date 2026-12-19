@@ -10,6 +10,8 @@ import { handleInvoke, isRecord } from './guard'
 
 export function registerCapabilitiesIpc(): void {
   handleInvoke<unknown>(CH.CAP_INVOKE, (payload, meta, event) => {
+    // 覆盖层窗口不是插件宿主，不允许调用能力
+    if (meta.kind === 'overlay') throw new AppError('PERMISSION_DENIED', '覆盖层窗口不允许调用能力')
     // 带上调用方窗口 id：抓屏隐藏窗口后要把焦点还给发起方
     return getRuntime().capabilities.invoke(meta, payload, event.sender.id)
   })

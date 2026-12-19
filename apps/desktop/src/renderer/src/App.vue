@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { RouterView, useRouter } from 'vue-router'
+import { onMounted, ref, computed } from 'vue'
+import { RouterView, useRouter, useRoute } from 'vue-router'
 import type { PendingIntent } from '@qizuo/plugin-sdk'
 import { NSpin } from '@qizuo/ui'
 import QzUiProvider from '@qizuo/ui/provider'
@@ -22,6 +22,7 @@ import { useUiStore } from '@/stores/ui'
 import { useUsageStore } from '@/stores/usage'
 
 const router = useRouter()
+const route = useRoute()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()
 const usageStore = useUsageStore()
@@ -30,6 +31,14 @@ const ui = useUiStore()
 const toast = useToastStore()
 
 const ready = ref(false)
+
+/**
+ * 截图覆盖层窗口：独立全屏路由，不走主布局与常规初始化。
+ * 用 location.hash 同步判断——useRoute 在路由就绪前返回 '/'，
+ * 等它就绪再判断会误跑完整初始化（selfState 等会被覆盖层守卫拒绝）。
+ */
+const overlayWindow = window.location.hash.includes('#/overlay/')
+const isOverlay = computed(() => overlayWindow || route.path.startsWith('/overlay/'))
 
 // 必须在 setup 阶段同步调用（内部注册快捷键/声音/主题订阅）
 useTheme()
@@ -46,6 +55,11 @@ function applyIntent(intent: PendingIntent | null): void {
 }
 
 async function init(): Promise<void> {
+  // 覆盖层窗口只做截图框选，不加载任何全局状态
+  if (overlayWindow) {
+    ready.value = true
+    return
+  }
   const events = api.events()
   events.settingsChanged((next) => settingsStore.apply(next))
   events.pluginsChanged((list) => pluginsStore.apply(list))
@@ -92,7 +106,9 @@ onMounted(() => {
 
 <template>
   <QzUiProvider :dark="isUiDark" fill>
-    <div class="app-frame">
+    <!-- 覆盖层窗口：无边框全屏，不渲染标题栏与主布局 -->
+    <RouterView v-if="isOverlay" />
+    <div v-else class="app-frame">
       <TitleBar />
       <AppLayout v-if="ready">
         <RouterView />
@@ -103,9 +119,9 @@ onMounted(() => {
       </div>
     </div>
 
-    <CommandPalette v-if="!ui.standalone" />
+    <CommandPalette v-if="!ui.standalone && !isOverlay" />
     <PluginDetailPanel
-      v-if="ui.detailPluginId"
+      v-if="ui.detailPluginId && !isOverlay"
       :plugin-id="ui.detailPluginId"
       @close="ui.closeDetail()"
     />
