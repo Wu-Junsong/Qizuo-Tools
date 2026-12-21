@@ -119,6 +119,8 @@ Var vSizeHint
 Var vCheckDesktop
 Var vCheckRun
 Var vAgree
+; 协议知晓勾选框：不勾选不允许安装
+Var vCheckAgree
 Var vInstallBtn
 Var vCancelBtn
 ; 无边框窗口的自绘拖动 / 关闭入口
@@ -271,6 +273,8 @@ Function PageShow
   ; 若给它加 WS_CLIPSIBLINGS，它自己又完全不绘制。两种写法都是坏的，
   ; 因此页面直接用系统底色，文字控件统一用 ${C_PAGE} 做背景色。
   !insertmacro QZ_Brand $BrandImg
+  ; 品牌栏也可以直接按住拖动（窗口没有系统标题栏）
+  ${NSD_OnClick} $BrandImg OnMove
 
   ; 无边框后系统不再提供拖动与关闭，右上角补两个自绘入口（所有视图都保留）
   nsDialogs::CreateControl "STATIC" 0x50000102 0 544 10 68 20 "✥ 移动"
@@ -315,12 +319,19 @@ Function PageShow
   !insertmacro QZ_Font $vCheckRun 9 400
   ${NSD_Check} $vCheckRun
 
+  ; 协议行：勾选框 + 链接。放 y=310 是因为原 y=344 行只有 200px 宽（右边就是
+  ; 安装按钮），塞不下「勾选框 + 链接」两个控件；上方整行空间充裕。
+  ${NSD_CreateCheckbox} ${CX} 310 145 18 "我已知晓并同意"
+  Pop $vCheckAgree
+  SetCtlColors $vCheckAgree ${C_TEXT} ${C_PAGE}
+  !insertmacro QZ_Font $vCheckAgree 9 400
+
   ; 协议链接：SysLink 的点击走 WM_NOTIFY，nsDialogs 挂不上回调（点了没反应），
   ; 这里换成带 SS_NOTIFY 的 Static —— 点击发 STN_CLICKED，${NSD_OnClick} 能接住。
-  nsDialogs::CreateControl "STATIC" 0x50000100 0 ${CX} 344 200 18 "用户协议与隐私政策"
+  nsDialogs::CreateControl "STATIC" 0x50000100 0 364 310 180 20 "用户协议与隐私政策"
   Pop $vAgree
   SetCtlColors $vAgree ${C_ACCENT} ${C_PAGE}
-  CreateFont $R9 "Microsoft YaHei" 8 400 /UNDERLINE
+  CreateFont $R9 "Microsoft YaHei" 9 400 /UNDERLINE
   SendMessage $vAgree ${WM_SETFONT} $R9 1
   ${NSD_OnClick} $vAgree OnAgree
 
@@ -411,6 +422,7 @@ Function HideAllViews
   ShowWindow $vSizeHint ${SW_HIDE}
   ShowWindow $vCheckDesktop ${SW_HIDE}
   ShowWindow $vCheckRun ${SW_HIDE}
+  ShowWindow $vCheckAgree ${SW_HIDE}
   ShowWindow $vAgree ${SW_HIDE}
   ShowWindow $vInstallBtn ${SW_HIDE}
   ShowWindow $vCancelBtn ${SW_HIDE}
@@ -440,6 +452,7 @@ Function ShowInstallView
   ShowWindow $vSizeHint ${SW_SHOW}
   ShowWindow $vCheckDesktop ${SW_SHOW}
   ShowWindow $vCheckRun ${SW_SHOW}
+  ShowWindow $vCheckAgree ${SW_SHOW}
   ShowWindow $vAgree ${SW_SHOW}
   ShowWindow $vInstallBtn ${SW_SHOW}
   ShowWindow $vCancelBtn ${SW_SHOW}
@@ -507,10 +520,10 @@ done:
   System::Free $r0
 FunctionEnd
 
-; 无边框窗口的移动：点「✥ 移动」后窗口跟随光标，再点一下放下。
-; 为什么不用 WM_NCLBUTTONDOWN 那套：Static 的 STN_CLICKED 是鼠标「抬起」才发，
-; 系统移动循环一进去就因为按键已松开而立刻结束（实测拖动 dx=0）；纯 NSIS 也没法
-; 子类化拦 WM_LBUTTONDOWN（SetWindowLong 挂 NSIS 函数地址无效）。
+; 无边框窗口的拖动：在「✥ 移动」或品牌栏上按下就开始跟手，松开即停。
+; 依据是实测：Static 的 STN_CLICKED 在 WM_LBUTTONDOWN（按下）时就发出，
+; 所以回调进来时按键还按着，可以直接进入自己的跟随循环。
+; 不用 WM_NCLBUTTONDOWN(HTCAPTION) 交给系统：无 WS_CAPTION 的窗口上它不会启动移动。
 !macro QZ_WINDOW_MOVE
   ; 注意：System::Call 里的 r0 是 $0（普通变量），R0 才是 $R0，写错指针就是空
   ; $R0 结构体缓冲：先当 RECT(16B) 读窗口位置，再当 POINT(8B) 读光标
@@ -531,41 +544,24 @@ FunctionEnd
     IntOp $R4 $R6 - $R2
     ; 0x15 = SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE
     System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i R3, i R4, i 0, i 0, i 0x15)'
-    ; 光标左键按下（0x8000）或 Esc 结束
-    System::Call 'user32::GetAsyncKeyState(i 1) i .R8'
-    IntOp $R8 $R8 & 0x8000
-    ${If} $R8 != 0
-      ${ExitDo}
+    ; 拖动期间必须泵消息，否则窗口在拖动中不重绘、看着像卡死
+    System::Call 'user32::PeekMessage(p $MsgBuf, p 0, i 0, i 0, i 1) i .R9'
+    ${If} $R9 != 0
+      System::Call 'user32::TranslateMessage(p $MsgBuf)'
+      System::Call 'user32::DispatchMessage(p $MsgBuf)'
     ${EndIf}
-    System::Call 'user32::GetAsyncKeyState(i 0x1B) i .R8'
-    IntOp $R8 $R8 & 0x8000
-    ${If} $R8 != 0
-      ${ExitDo}
-    ${EndIf}
-    IntOp $R7 $R7 + 1
-    ${If} $R7 > 3000
-      ${ExitDo}
-    ${EndIf}
-    Sleep 10
-  ${Loop}
-
-  ; 放下那一下的「按下」会落在某个控件上，若不再处理就会触发按钮动作
-  ; （例如不小心点到「立即安装」）。用 SetCapture 把后续抬起消息吃掉。
-  System::Call 'user32::SetCapture(p $HWNDPARENT)'
-  StrCpy $R7 0
-  ${Do}
+    ; 光标左键仍按住（0x8000）就继续跟；松开即停
     System::Call 'user32::GetAsyncKeyState(i 1) i .R8'
     IntOp $R8 $R8 & 0x8000
     ${If} $R8 == 0
       ${ExitDo}
     ${EndIf}
     IntOp $R7 $R7 + 1
-    ${If} $R7 > 300
+    ${If} $R7 > 6000
       ${ExitDo}
     ${EndIf}
-    Sleep 10
+    Sleep 8
   ${Loop}
-  System::Call 'user32::ReleaseCapture()'
   System::Free $R0
 !macroend
 
@@ -605,6 +601,13 @@ Function OnAbort
 FunctionEnd
 
 Function OnInstall
+  ; 门禁：必须先勾选「我已知晓并同意」才能开始安装
+  ${NSD_GetState} $vCheckAgree $0
+  ${If} $0 != 1
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请先勾选「我已知晓并同意」用户协议与隐私政策，再开始安装。"
+    Return
+  ${EndIf}
+
   ${NSD_GetText} $vDirEdit $InstDirValue
   ${If} $InstDirValue == ""
     ; 个别环境读不到 Edit 文本，回退到初始安装目录，避免流程中断
@@ -871,6 +874,8 @@ Function un.UninstPageShow
   System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i 0, i 0, i ${PAGE_W}, i ${PAGE_H}, i 0x26)'
 
   !insertmacro QZ_Brand $uBrand
+  ; 品牌栏也可以直接按住拖动
+  ${NSD_OnClick} $uBrand un.OnMove
 
   ; 与安装页一致：自绘「✥ 移动」与「✕」（无边框窗口没有系统标题栏）
   nsDialogs::CreateControl "STATIC" 0x50000102 0 544 10 68 20 "✥ 移动"

@@ -32,26 +32,21 @@ function spawnDetachedUninstaller(logger: Logger): boolean {
       // 目录读不到就按“没找到卸载器”处理
     }
     if (!uninstaller) return false
-    // 不能把带空格的路径直接拼进 `cmd /c "... & \"路径\" /S"`：cmd 的引号规则会把
-    // 命令切成碎片，卸载器根本不会被拉起。落一个批处理再执行才可靠。
-    const scriptPath = join(app.getPath('temp'), 'qizuo-uninstall.cmd')
+    // 等主进程完全退出后再调卸载器（不加 /S：确认与清理都在卸载器自己的界面完成）。
+    // 落 VBS 交给 wscript 执行：cmd.exe 是控制台程序，detached 时即使 windowsHide
+    // 也会弹出一个黑色控制台窗口；wscript 是 GUI 程序，天生没有控制台。
+    const scriptPath = join(app.getPath('temp'), 'qizuo-uninstall.vbs')
     const script = [
-      '@echo off',
-      // 等主进程完全退出后再调卸载器：timeout 在没有控制台时会直接失败，
-      // 用 waitfor 的 /t 超时当 sleep（不产生任何网络流量，比 ping 127.0.0.1 干净）
-      'waitfor /t 3 qizuoUninstallDelay >nul 2>&1',
-      // 不加 /S：直接弹卸载器自己的品牌界面，确认与清理都在那里完成
-      `start "" "${uninstaller}"`,
-      '(goto) 2>nul & del "%~f0"'
+      // wscript 的 Sleep 在脚本引擎内完成，不依赖控制台
+      'WScript.Sleep 3000',
+      // Run 第二参 1 = 正常窗口：卸载器是 GUI 程序，自己会显示品牌界面
+      `CreateObject("WScript.Shell").Run """${uninstaller}""", 1, False`
     ].join('\r\n')
     writeFileSync(scriptPath, script, 'utf8')
     try {
-      // 注意：Node 18+ 出于安全修复不允许直接 spawn .cmd（会同步抛 EINVAL），
-      // 必须交给 cmd.exe 执行；路径作为独立参数传入，不会被引号规则切碎。
-      const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
+      const child = spawn('wscript.exe', [scriptPath], {
         detached: true,
-        stdio: 'ignore',
-        windowsHide: true
+        stdio: 'ignore'
       })
       child.on('error', (err) => logger.warn('uninstall-spawn-failed', err))
       child.unref()

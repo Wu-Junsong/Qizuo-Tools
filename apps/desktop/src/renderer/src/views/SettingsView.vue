@@ -135,6 +135,14 @@ async function resetAllToolData(): Promise<void> {
 }
 
 async function startUninstall(): Promise<void> {
+  // 二次确认防误触；确认后才唤起卸载器，清理细节由卸载器自己的界面完成
+  const ok = await confirmModal({
+    title: MSG.UNINSTALL_TITLE,
+    message: MSG.UNINSTALL_ACK,
+    confirmText: MSG.UNINSTALL_CONFIRM,
+    danger: true
+  })
+  if (!ok) return
   uninstalling.value = true
   try {
     // 直接唤起卸载器：确认与清理都在卸载器里完成，应用随后自行退出
