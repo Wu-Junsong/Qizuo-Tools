@@ -4,8 +4,10 @@ import {
   AlbumsOutline,
   AppsOutline,
   ArrowForwardOutline,
+  CalendarOutline,
   CheckmarkOutline,
   ChevronBackOutline,
+  ChevronForwardOutline,
   CloseOutline,
   CloudUploadOutline,
   CodeSlashOutline,
@@ -26,6 +28,8 @@ import {
   ImagesOutline,
   InformationCircleOutline,
   ListOutline,
+  LockClosedOutline,
+  LockOpenOutline,
   NotificationsOutline,
   PencilOutline,
   RefreshOutline,
@@ -40,6 +44,7 @@ import {
   TextOutline,
   TimeOutline,
   TrashOutline,
+  VideocamOutline,
   VolumeHighOutline,
   WarningOutline
 } from '@vicons/ionicons5'
@@ -55,8 +60,10 @@ export {
   AlbumsOutline,
   AppsOutline,
   ArrowForwardOutline,
+  CalendarOutline,
   CheckmarkOutline,
   ChevronBackOutline,
+  ChevronForwardOutline,
   CloseOutline,
   CloudUploadOutline,
   CodeSlashOutline,
@@ -77,6 +84,8 @@ export {
   ImagesOutline,
   InformationCircleOutline,
   ListOutline,
+  LockClosedOutline,
+  LockOpenOutline,
   NotificationsOutline,
   PencilOutline,
   RefreshOutline,
@@ -91,12 +100,14 @@ export {
   TextOutline,
   TimeOutline,
   TrashOutline,
+  VideocamOutline,
   VolumeHighOutline,
   WarningOutline
 }
 
 export const UI_ICON_MAP: Record<string, Component> = {
   braces: CodeSlashOutline,
+  calendar: CalendarOutline,
   image: ImageOutline,
   'list-todo': ListOutline,
   puzzle: ExtensionPuzzleOutline,
@@ -131,7 +142,8 @@ export const UI_ICON_MAP: Record<string, Component> = {
   apps: AppsOutline,
   markdown: DocumentTextOutline,
   lock: ShieldCheckmarkOutline,
-  palette: ColorPaletteOutline
+  palette: ColorPaletteOutline,
+  videocam: VideocamOutline
 }
 
 /** manifest.icon → 图标组件；未知名称回退拼图图标 */

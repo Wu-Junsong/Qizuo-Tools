@@ -9,7 +9,10 @@ import { handleInvoke, isRecord } from './guard'
 export function registerScreenshotOverlayIpc(): void {
   handleInvoke(CH.OVERLAY_GET, (_payload, meta, event) => {
     if (meta.kind !== 'overlay') throw new Error('覆盖层通道仅限覆盖窗口调用')
-    return getRuntime().screenshotOverlay.getFor(event.sender.id)
+    const wcId = event.sender.id
+    // 截图/取色覆盖层与录制区域选择覆盖层共用此通道，按发起窗口取各自会话内容
+    const runtime = getRuntime()
+    return runtime.screenshotOverlay.getFor(wcId) ?? runtime.recordRegion.getFor(wcId)
   })
 
   handleInvoke(CH.OVERLAY_DONE, (payload, meta, event) => {

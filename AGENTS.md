@@ -36,6 +36,10 @@ Node >= 22.12，包管理固定 pnpm（`packageManager: pnpm@10.18.0`）。
 ## 4. 全局约定
 
 - **TypeScript 全栈**：apps/desktop、apps/web、packages/* 均为 TS；渲染层 Vue 组件用 `<script setup lang="ts">`。
+- **组件统一用 Naive UI**：渲染层 UI 组件一律使用 Naive UI（优先走 `packages/ui` 的 `Qz` 封装与再导出）。组件 API 以官方为大模型/Agent 准备的 Markdown 文档为准（遵循 llms.txt 规范）：
+  - 组件索引：https://www.naiveui.com/zh-CN/llms.txt
+  - 全量文档（含各组件 Props/Slots/Events/方法与示例）：https://www.naiveui.com/zh-CN/llms-full.txt
+  - 不确定某个组件的用法时先查上述文档再动手，不要凭记忆猜 API。
 - **SDK 是单一真源**：错误码与文案（`plugin-sdk/src/errors.ts`）、通道常量（`channels.ts`）、能力类型（`capability.ts`）、manifest 校验（`validate.ts`）。改契约先改 SDK，再同步 main / renderer。
 - **边界检查**：`pnpm check:boundaries` 会扫描跨层引用（如 renderer 不得直接 import main）；新增跨层依赖前先确认脚本规则。
 - **文档同步**：踩到新坑回写 `docs/踩坑记录.md`，避免重复踩。

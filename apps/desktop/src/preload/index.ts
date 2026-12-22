@@ -6,6 +6,8 @@ import {
   type CapabilityRequest,
   type OpenMode,
   type QizuoApi,
+  type RecordRegionRect,
+  type RecordSourceType,
   type SettingsPatch,
   type ShortcutValidatePayload
 } from '@qizuo/plugin-sdk'
@@ -76,6 +78,34 @@ const api: QizuoApi = {
     answer: (decision: 'allow' | 'deny') => invoke(CH.PERMISSION_ANSWER, { decision }),
     resize: (height: number) => invoke(CH.PERMISSION_RESIZE, { height }),
     move: (dx: number, dy: number) => invoke(CH.PERMISSION_MOVE, { dx, dy })
+  },
+  record: {
+    getSources: (types: RecordSourceType[], thumbnailSize?: { width: number; height: number }) =>
+      invoke(CH.RECORD_GET_SOURCES, { types, thumbnailSize }),
+    start: (filePath?: string) => invoke(CH.RECORD_START, { filePath }),
+    writeChunk: (token: string, chunk: string) => invoke(CH.RECORD_WRITE_CHUNK, { token, chunk }),
+    stop: (token: string) => invoke(CH.RECORD_STOP, { token }),
+    abort: (token: string) => invoke(CH.RECORD_ABORT, { token }),
+    list: () => invoke(CH.RECORD_LIST),
+    saveAs: (from: string, to: string) => invoke(CH.RECORD_SAVE_AS, { from, to }),
+    showFrame: (selection: {
+      rect: { left: number; top: number; width: number; height: number }
+      displayX: number
+      displayY: number
+    }) => invoke(CH.RECORD_FRAME_SHOW, { rect: selection.rect, display: { x: selection.displayX, y: selection.displayY } }),
+    hideFrame: () => invoke(CH.RECORD_FRAME_HIDE),
+    pickRegion: () => invoke(CH.RECORD_REGION_START),
+    regionDone: (payload: {
+      cancelled: boolean
+      rect?: RecordRegionRect
+      clientWidth?: number
+      clientHeight?: number
+    }) => invoke(CH.RECORD_REGION_DONE, payload)
+  },
+  calendar: {
+    toggle: () => invoke(CH.CALENDAR_TOGGLE),
+    state: () => invoke(CH.CALENDAR_STATE),
+    move: (dx: number, dy: number) => invoke(CH.CALENDAR_MOVE, { dx, dy })
   },
   mcp: {
     status: () => invoke(CH.MCP_STATUS),

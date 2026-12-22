@@ -25,6 +25,59 @@ import type { CapabilityId, IpcCode, IpcResult, ToastKind } from './types'
 
 export type { IpcCode, IpcResult }
 
+/* ─── 屏幕录制（内置工具专用内部通道，不走能力权限模型） ─── */
+
+/** 可录制源类型：screen = 显示器，window = 应用窗口 */
+export type RecordSourceType = 'screen' | 'window'
+
+/** desktopCapturer 源信息（带缩略图 dataURL） */
+export interface RecordSourceInfo {
+  id: string
+  name: string
+  /** 缩略图 dataURL（PNG） */
+  thumbnail: string
+  /** screen 类型源对应的显示器 id（desktopCapturer display_id） */
+  displayId?: string
+}
+
+/** 区域选择框：覆盖层窗口内的 CSS 像素坐标，相对所选显示器原点（DIP） */
+export interface RecordRegionRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * 区域选择结果：覆盖层所在显示器的屏幕源 + 框选矩形。
+ * rect 是 DIP 坐标，喂给 MediaRecorder 前必须按「流实际分辨率 / 覆盖层内容尺寸」换算成物理像素
+ * （devicePixelRatio 缩放与视频分辨率取整都可能引入偏差，不能直接用 scaleFactor 硬乘）。
+ */
+export interface RecordRegionSelection {
+  sourceId: string
+  rect: RecordRegionRect
+  /** 覆盖层窗口内容尺寸（CSS 像素，≈ 显示器 DIP 尺寸），供 rect → 物理像素换算 */
+  clientWidth: number
+  clientHeight: number
+  /** 显示器缩放系数（devicePixelRatio） */
+  scaleFactor: number
+  /** 该显示器原点的全局坐标（DIP），供录制边框定位 */
+  displayX: number
+  displayY: number
+}
+
+/** 默认目录里的录制文件条目 */
+export interface RecordFileItem {
+  /** 文件名（含扩展名） */
+  name: string
+  /** 绝对路径 */
+  path: string
+  /** 文件大小（字节） */
+  size: number
+  /** 修改时间（毫秒时间戳） */
+  mtimeMs: number
+}
+
 /** preload 通过 contextBridge 暴露到 window.qizuo 的唯一受控 API（不含 ipcRenderer）。 */
 export interface QizuoApi {
   readonly sdkVersion: string
@@ -80,6 +133,51 @@ export interface QizuoApi {
     /** 内容渲染完成后上报卡片高度，主进程把窗口收紧到内容大小 */
     resize(height: number): Promise<IpcResult<boolean>>
     /** 按位移增量移动窗口（透明窗体上 -webkit-app-region 拖拽失效，走手动移动） */
+    move(dx: number, dy: number): Promise<IpcResult<boolean>>
+  }
+  /** 屏幕录制专用内部通道（内置插件 View 用，不走能力权限模型） */
+  readonly record: {
+    /** 列出可录制源（screen = 显示器 / window = 应用窗口），带缩略图 dataURL */
+    getSources(
+      types: RecordSourceType[],
+      thumbnailSize?: { width: number; height: number }
+    ): Promise<IpcResult<RecordSourceInfo[]>>
+    /**
+     * 建立输出文件写入会话，返回 token 与实际输出路径。
+     * 不传路径时落到默认目录（安装目录/Recordings，文件名 录屏-年月日-时分秒.webm）。
+     */
+    start(filePath?: string): Promise<IpcResult<{ token: string; filePath: string }>>
+    /** 追加一个 base64 分块，返回本次写入字节数 */
+    writeChunk(token: string, chunk: string): Promise<IpcResult<{ written: number }>>
+    /** 收尾：关闭写入流并落盘，返回文件大小（字节） */
+    stop(token: string): Promise<IpcResult<{ size: number }>>
+    /** 取消录制：关闭并删除半成品文件 */
+    abort(token: string): Promise<IpcResult<boolean>>
+    /** 列出默认目录下的录制文件（按修改时间倒序） */
+    list(): Promise<IpcResult<RecordFileItem[]>>
+    /** 另存为：把默认目录里的录制复制到目标位置（保留原文件，目标存在时覆盖） */
+    saveAs(from: string, to: string): Promise<IpcResult<{ size: number }>>
+    /** 区域录制开始时显示选区边框（四条 2px 红色贴边条，鼠标穿透）；只需 rect 与显示器原点 */
+    showFrame(selection: Pick<RecordRegionSelection, 'rect' | 'displayX' | 'displayY'>): Promise<IpcResult<boolean>>
+    /** 隐藏选区边框（录制结束/取消时调用） */
+    hideFrame(): Promise<IpcResult<boolean>>
+    /** 发起区域选择覆盖窗（桌面快照背景 + 拖拽框选 + 确认/取消）；取消返回 null */
+    pickRegion(): Promise<IpcResult<RecordRegionSelection | null>>
+    /** 区域选择覆盖窗提交结果（仅覆盖窗可调，主/工具窗口调用会被守卫拒绝） */
+    regionDone(payload: {
+      cancelled: boolean
+      rect?: RecordRegionRect
+      clientWidth?: number
+      clientHeight?: number
+    }): Promise<IpcResult<boolean>>
+  }
+  /** 桌面日历：主窗口开关桌面小组件；日历窗口自身拖拽移动 */
+  readonly calendar: {
+    /** 切换桌面日历显示/隐藏（主窗口调用），返回切换后的可见状态 */
+    toggle(): Promise<IpcResult<boolean>>
+    /** 查询桌面日历当前是否可见 */
+    state(): Promise<IpcResult<{ visible: boolean }>>
+    /** 按位移增量移动日历窗口（仅日历窗口可调，主/工具窗口调用会被拒绝） */
     move(dx: number, dy: number): Promise<IpcResult<boolean>>
   }
   /** MCP：宿主服务状态、外部 MCP server 管理、已注册工具清单 */

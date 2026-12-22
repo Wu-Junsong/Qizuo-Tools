@@ -10,8 +10,14 @@ import { getRuntime } from '../runtime'
 import { mapSqliteError } from '../db/errors'
 import type { WindowMeta } from '../app/window-manager'
 
-/** 覆盖层窗口（截图框选）允许调用的通道：仅取本屏画面与提交结果 */
-const OVERLAY_ALLOWED: ReadonlySet<string> = new Set<string>([CH.OVERLAY_GET, CH.OVERLAY_DONE])
+/** 覆盖层窗口（截图框选 / 取色 / 录制区域选择 / 桌面日历小组件）允许调用的通道 */
+const OVERLAY_ALLOWED: ReadonlySet<string> = new Set<string>([
+  CH.OVERLAY_GET,
+  CH.OVERLAY_DONE,
+  CH.RECORD_REGION_DONE,
+  // 桌面日历小组件窗口也注册为 kind='overlay'：只放开自身拖拽移动通道
+  CH.CALENDAR_MOVE
+])
 
 /** 权限确认窗口允许调用的通道：仅取弹窗内容与提交决策 */
 const PERMISSION_ALLOWED: ReadonlySet<string> = new Set<string>([

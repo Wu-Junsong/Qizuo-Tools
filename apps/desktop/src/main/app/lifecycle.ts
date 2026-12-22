@@ -25,6 +25,10 @@ import { TrayService } from '../services/tray-service'
 import { PluginInstaller } from '../services/plugin-installer'
 import { LanTransferService } from '../services/lan-transfer-service'
 import { ScreenshotOverlayService } from '../services/screenshot-overlay'
+import { RecordRegionOverlayService } from '../services/record-region-overlay'
+import { RecordFrameService } from '../services/record-frame-service'
+import { RecordWriteService } from '../services/record-write-service'
+import { DesktopCalendarService } from '../services/desktop-calendar-service'
 import { CapabilityDispatcher } from '../capabilities'
 import { createElectronCapabilityHandlers } from '../capabilities/electron-handlers'
 import { McpService } from '../mcp/service'
@@ -187,6 +191,14 @@ async function start(): Promise<void> {
   // 微信式交互截图：全屏覆盖层框选（screenColor.capture）
   const screenshotOverlay = new ScreenshotOverlayService({ windows, logger })
 
+  // 屏幕录制：区域选择覆盖窗 + 分块落盘会话（内置工具专用通道，见 ipc/record.ipc.ts）
+  const recordRegion = new RecordRegionOverlayService({ windows, logger })
+  const recordWrite = new RecordWriteService({ logger })
+  const recordFrame = new RecordFrameService({ logger })
+
+  // 桌面日历小组件：透明窗钉在桌面图标层之上、普通窗口之下（CALENDAR_* 专用通道）
+  const desktopCalendar = new DesktopCalendarService({ windows, logger })
+
   const capabilities = new CapabilityDispatcher({
     permissions,
     storage,
@@ -256,6 +268,10 @@ async function start(): Promise<void> {
     tray,
     mcp,
     screenshotOverlay,
+    recordRegion,
+    recordWrite,
+    recordFrame,
+    desktopCalendar,
     isQuitting: () => quitting,
     setQuitting: (value) => {
       quitting = value
@@ -329,6 +345,10 @@ async function start(): Promise<void> {
     quitting = true
     shortcuts.unregisterAll()
     windows.closeAllToolWindows()
+    recordRegion.finishOnQuit()
+    recordWrite.disposeAll()
+    recordFrame.disposeAll()
+    desktopCalendar.disposeOnQuit()
     tray.destroy()
     void mcp.dispose()
     void lanTransfer.stopShare()

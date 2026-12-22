@@ -105,7 +105,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <QzUiProvider :dark="isUiDark" fill>
+  <QzUiProvider :dark="isUiDark" fill :global-style="!overlayWindow">
     <!-- 覆盖层窗口：无边框全屏，不渲染标题栏与主布局 -->
     <RouterView v-if="isOverlay" />
     <div v-else class="app-frame">

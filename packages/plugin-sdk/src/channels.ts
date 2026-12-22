@@ -79,7 +79,31 @@ export const CH = {
   PERMISSION_GET: 'qizuo:permission:get',
   PERMISSION_ANSWER: 'qizuo:permission:answer',
   PERMISSION_RESIZE: 'qizuo:permission:resize',
-  PERMISSION_MOVE: 'qizuo:permission:move'
+  PERMISSION_MOVE: 'qizuo:permission:move',
+
+  // 屏幕录制（内置工具专用内部通道，不走能力权限模型）：
+  // 主窗口与独立工具窗口可调；覆盖窗/权限窗会被守卫拒绝（见 ipc/guard.ts）
+  RECORD_GET_SOURCES: 'qizuo:record:getSources',
+  RECORD_START: 'qizuo:record:start',
+  RECORD_WRITE_CHUNK: 'qizuo:record:writeChunk',
+  RECORD_STOP: 'qizuo:record:stop',
+  RECORD_ABORT: 'qizuo:record:abort',
+  RECORD_LIST: 'qizuo:record:list',
+  RECORD_SAVE_AS: 'qizuo:record:saveAs',
+  RECORD_FRAME_SHOW: 'qizuo:record:frameShow',
+  RECORD_FRAME_HIDE: 'qizuo:record:frameHide',
+  /** 插件 View 发起区域选择覆盖窗；结果（源 id + 框选矩形）经同一 Promise 回传 */
+  RECORD_REGION_START: 'qizuo:record:regionStart',
+  /** 区域选择覆盖窗提交框选结果（仅覆盖窗可调，见 ipc/guard.ts OVERLAY_ALLOWED） */
+  RECORD_REGION_DONE: 'qizuo:record:regionDone',
+
+  // 桌面日历（钉在桌面图标层上的小组件窗口 + 主窗口工具页开关面板）：
+  // TOGGLE / STATE 由主窗口调用；MOVE 仅日历窗口可调（日历窗口复用 kind='overlay'，
+  // 走 guard.ts 的 OVERLAY_ALLOWED 白名单）
+  CALENDAR_TOGGLE: 'qizuo:calendar:toggle',
+  CALENDAR_STATE: 'qizuo:calendar:state',
+  /** 日历窗口按位移增量移动自身（透明窗体拖拽失效，走 PermissionDialog 同款手动模式） */
+  CALENDAR_MOVE: 'qizuo:calendar:move'
 } as const
 
 export type Channel = (typeof CH)[keyof typeof CH]
@@ -105,5 +129,16 @@ export const STANDALONE_ALLOWED: ReadonlySet<string> = new Set<string>([
   CH.USAGE_RECORD,
   CH.USAGE_ROLLBACK,
   CH.USAGE_TOGGLE_FAVORITE,
-  CH.PERM_LIST
+  CH.PERM_LIST,
+  // 屏幕录制：主窗口与独立工具窗口（内置插件 View 所在渲染层）都可调
+  CH.RECORD_GET_SOURCES,
+  CH.RECORD_START,
+  CH.RECORD_WRITE_CHUNK,
+  CH.RECORD_STOP,
+  CH.RECORD_ABORT,
+  CH.RECORD_LIST,
+  CH.RECORD_SAVE_AS,
+  CH.RECORD_FRAME_SHOW,
+  CH.RECORD_FRAME_HIDE,
+  CH.RECORD_REGION_START
 ])

@@ -23,6 +23,9 @@ const routes: RouteRecordRaw[] = [
   { path: '/overlay/screenshot', name: 'overlay-screenshot', component: () => import('@/overlays/ScreenshotOverlay.vue') },
   { path: '/overlay/color-pick', name: 'overlay-color-pick', component: () => import('@/overlays/ColorPickOverlay.vue') },
   { path: '/overlay/permission', name: 'overlay-permission', component: () => import('@/overlays/PermissionDialog.vue') },
+  { path: '/overlay/record-region', name: 'overlay-record-region', component: () => import('@/overlays/RecordRegionOverlay.vue') },
+  // 桌面日历小组件窗口（路由必须以 /overlay/ 开头：App.vue 靠 '#/overlay/' hash 判断窗口形态）
+  { path: '/overlay/desktop-calendar', name: 'overlay-desktop-calendar', component: () => import('@/overlays/DesktopCalendar.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

@@ -217,11 +217,15 @@ export class WindowManager {
 
   /**
    * 创建截图覆盖窗口：无边框、置顶（screen-saver 级）、恰好铺满指定显示器，
-   * 加载覆盖层路由（截图框选 / 放大镜取色）。覆盖层渲染进程只能访问 OVERLAY 通道（见 ipc/guard.ts）。
+   * 加载覆盖层路由（截图框选 / 放大镜取色 / 录制区域选择）。
+   * 覆盖层渲染进程只能访问 OVERLAY / RECORD_REGION 通道（见 ipc/guard.ts）。
+   * opts.transparent：透明窗体（录制区域选择要透出真实屏幕）。注意 Windows 上
+   * transparent 窗体不能设 backgroundColor（会变不透明白底），见 docs/踩坑记录.md。
    */
   createOverlayWindow(
     bounds: { x: number; y: number; width: number; height: number },
-    route = '/overlay/screenshot'
+    route = '/overlay/screenshot',
+    opts: { transparent?: boolean } = {}
   ): BrowserWindow {
     const win = new BrowserWindow({
       x: bounds.x,
@@ -234,7 +238,8 @@ export class WindowManager {
       movable: false,
       skipTaskbar: true,
       hasShadow: false,
-      backgroundColor: '#000000',
+      // 透明窗体不能显式设 backgroundColor，透明度交给渲染层 CSS
+      ...(opts.transparent ? { transparent: true } : { backgroundColor: '#000000' }),
       alwaysOnTop: true,
       webPreferences: {
         preload: this.deps.preloadPath,
@@ -248,6 +253,51 @@ export class WindowManager {
       }
     })
     win.setAlwaysOnTop(true, 'screen-saver')
+    const wcId = win.webContents.id
+    this.metas.set(wcId, { kind: 'overlay' })
+    win.on('closed', () => {
+      this.metas.delete(wcId)
+    })
+    this.loadRenderer(win, route)
+    return win
+  }
+
+  /**
+   * 创建桌面日历小组件窗口：透明、无边框、不进任务栏、**不置顶**（与覆盖窗的关键区别）。
+   * 显示后由 DesktopCalendarService 用 PowerShell SetParent 钉到桌面图标层之后的
+   * WorkerW，最终层级 = 桌面图标之上、所有普通窗口之下。
+   * meta 复用 kind='overlay'：走同一份通道白名单（CALENDAR_MOVE 已加入 OVERLAY_ALLOWED）。
+   * 透明窗体不能设 backgroundColor（Windows 上会变不透明白底，见 docs/踩坑记录.md）。
+   */
+  createDesktopWidgetWindow(
+    bounds: { x: number; y: number; width: number; height: number },
+    route = '/overlay/desktop-calendar'
+  ): BrowserWindow {
+    const win = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      frame: false,
+      show: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      focusable: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      // 不设 alwaysOnTop：日历要位于普通窗口之下，只压过桌面图标
+      webPreferences: {
+        preload: this.deps.preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
+        backgroundThrottling: false
+      }
+    })
     const wcId = win.webContents.id
     this.metas.set(wcId, { kind: 'overlay' })
     win.on('closed', () => {

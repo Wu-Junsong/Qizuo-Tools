@@ -5,9 +5,10 @@ import { dateZhCN, zhCN } from 'naive-ui'
 import { setFeedbackDark } from '../feedback'
 import { naiveThemeFor, themeOverrides } from '../theme'
 
-const props = withDefaults(defineProps<{ dark?: boolean; fill?: boolean }>(), {
+const props = withDefaults(defineProps<{ dark?: boolean; fill?: boolean; globalStyle?: boolean }>(), {
   dark: false,
-  fill: false
+  fill: false,
+  globalStyle: true
 })
 
 watch(
@@ -28,7 +29,9 @@ watch(
     :locale="zhCN"
     :date-locale="dateZhCN"
   >
-    <n-global-style />
+    <!-- globalStyle=false 用于透明覆盖层窗口：NGlobalStyle 会在挂载时给 body 注入实底
+         background-color（注入时机晚于页面样式），会毁掉 transparent 窗体的透明 -->
+    <n-global-style v-if="globalStyle" />
     <slot />
   </n-config-provider>
 </template>
