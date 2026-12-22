@@ -13,6 +13,14 @@ import type { WindowMeta } from '../app/window-manager'
 /** 覆盖层窗口（截图框选）允许调用的通道：仅取本屏画面与提交结果 */
 const OVERLAY_ALLOWED: ReadonlySet<string> = new Set<string>([CH.OVERLAY_GET, CH.OVERLAY_DONE])
 
+/** 权限确认窗口允许调用的通道：仅取弹窗内容与提交决策 */
+const PERMISSION_ALLOWED: ReadonlySet<string> = new Set<string>([
+  CH.PERMISSION_GET,
+  CH.PERMISSION_ANSWER,
+  CH.PERMISSION_RESIZE,
+  CH.PERMISSION_MOVE
+])
+
 function verifySender(event: IpcMainInvokeEvent, channel: string): WindowMeta {
   const runtime = getRuntime()
   const meta = runtime.windows.metaFor(event.sender.id)
@@ -24,6 +32,9 @@ function verifySender(event: IpcMainInvokeEvent, channel: string): WindowMeta {
   }
   if (meta.kind === 'overlay' && !OVERLAY_ALLOWED.has(channel)) {
     throw new AppError('PERMISSION_DENIED', '覆盖层窗口只允许截图相关通道')
+  }
+  if (meta.kind === 'permission' && !PERMISSION_ALLOWED.has(channel)) {
+    throw new AppError('PERMISSION_DENIED', '权限确认窗口只允许权限相关通道')
   }
   if (meta.kind === 'tool' && !STANDALONE_ALLOWED.has(channel)) {
     throw new AppError('PERMISSION_DENIED', MSG.WINDOW_UNSUPPORTED)

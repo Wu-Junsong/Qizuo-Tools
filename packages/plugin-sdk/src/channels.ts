@@ -73,7 +73,13 @@ export const CH = {
 
   // 截图覆盖层（overlay 专用窗口，仅这两个通道）
   OVERLAY_GET: 'qizuo:overlay:get',
-  OVERLAY_DONE: 'qizuo:overlay:done'
+  OVERLAY_DONE: 'qizuo:overlay:done',
+
+  // 权限确认弹窗（permission 专用窗口，仅这两个通道）
+  PERMISSION_GET: 'qizuo:permission:get',
+  PERMISSION_ANSWER: 'qizuo:permission:answer',
+  PERMISSION_RESIZE: 'qizuo:permission:resize',
+  PERMISSION_MOVE: 'qizuo:permission:move'
 } as const
 
 export type Channel = (typeof CH)[keyof typeof CH]

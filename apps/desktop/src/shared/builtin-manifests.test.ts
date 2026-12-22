@@ -28,6 +28,7 @@ describe('内置插件 manifest', () => {
       'file.selectPaths',
       'file.openDirectory',
       'file.listDirectory',
+      'file.ensureDirectory',
       'file.rename',
       'file.writeFile',
       'file.revealInFolder',

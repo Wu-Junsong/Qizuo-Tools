@@ -1,5 +1,5 @@
 import { app, BrowserWindow, screen, shell } from 'electron'
-import type { WindowBounds } from '@qizuo/plugin-sdk'
+import type { PermissionDialogPayload, WindowBounds } from '@qizuo/plugin-sdk'
 import {
   CH,
   MSG,
@@ -11,7 +11,11 @@ import {
 import type { Logger } from '../shared/logger'
 import type { SettingsStore } from '../services/settings-store'
 
-export type WindowMeta = { kind: 'main' } | { kind: 'tool'; pluginId: string } | { kind: 'overlay' }
+export type WindowMeta =
+  | { kind: 'main' }
+  | { kind: 'tool'; pluginId: string }
+  | { kind: 'overlay' }
+  | { kind: 'permission' }
 
 export interface WindowManagerDeps {
   settings: SettingsStore
@@ -34,6 +38,13 @@ export class WindowManager {
   private readonly toolWindows = new Map<string, BrowserWindow>()
   /** 抓屏期间被临时隐藏的窗口（用于恢复） */
   private readonly captureHidden = new Map<number, BrowserWindow>()
+  /** 权限确认弹窗会话：wcId → 弹窗载荷（渲染层经 PERMISSION_GET 取回展示） */
+  private readonly permissionPayloads = new Map<number, PermissionDialogPayload>()
+  /** 权限确认弹窗会话：wcId → 决策 resolve（窗口关闭时按「拒绝」兜底） */
+  private readonly permissionResolvers = new Map<number, (value: 'allow' | 'deny') => void>()
+  private readonly permissionWins = new Map<number, BrowserWindow>()
+  /** 各权限窗口的内容高度（permissionResize 上报值），拖动时用于强制恢复尺寸 */
+  private readonly permissionSizes = new Map<number, number>()
   private rendererReady = false
   private pendingIntent: PendingIntent | null = null
   private saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -244,6 +255,134 @@ export class WindowManager {
     })
     this.loadRenderer(win, route)
     return win
+  }
+
+  /**
+   * 创建权限确认小窗口：无边框、不可缩放、约 460×300，模态挂到主窗口
+   * （Windows 上模态 = 决策完成前禁用主窗口；主窗口不存在时退化为普通置顶小窗）。
+   * 渲染层只能访问 PERMISSION 两个通道（见 ipc/guard.ts）。
+   * 返回窗口与决策 Promise：决策由 permission:answer 通道写入；
+   * 窗口关闭 / Alt+F4 / destroy 一律按「拒绝」兜底，绝不默认允许。
+   */
+  createPermissionWindow(payload: PermissionDialogPayload): {
+    window: BrowserWindow
+    decision: Promise<'allow' | 'deny'>
+  } {
+    const parent = this.getMainWindow()
+    // 窗口按卡片内容自适应：宽度固定 460，高度初值随意，渲染层渲染完载荷后
+    // 经 PERMISSION_RESIZE 上报内容高度收紧（内容直接占满窗体，无阴影无留白）
+    const win = new BrowserWindow({
+      width: 460,
+      height: 240,
+      frame: false,
+      show: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      skipTaskbar: true,
+      // 卡片自带 CSS 阴影，窗体级别不再叠加系统阴影（否则全窗尺寸下会露出方框边影）
+      hasShadow: false,
+      // 透明窗体：卡片之外全透明，视觉上是一张悬浮小卡（渲染层 body 需配套透明底）。
+      // 注意：Windows 上 transparent 窗体不能显式设 backgroundColor（即使 '#00000000'），
+      // 设了整窗会变不透明白底 —— 踩坑记录见 docs/踩坑记录.md
+      transparent: true,
+      // movable 必须为 true：标题栏的 -webkit-app-region 拖拽依赖它（渲染层只放开标题栏区域）
+      movable: true,
+      ...(parent ? { parent, modal: true } : {}),
+      alwaysOnTop: true,
+      webPreferences: {
+        preload: this.deps.preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
+        backgroundThrottling: false
+      }
+    })
+    // floating 级置顶即可：压过普通窗口但不压截图覆盖层（screen-saver）
+    win.setAlwaysOnTop(true, 'floating')
+    const wcId = win.webContents.id
+    this.metas.set(wcId, { kind: 'permission' })
+    this.permissionPayloads.set(wcId, payload)
+    const decision = new Promise<'allow' | 'deny'>((resolve) => {
+      this.permissionResolvers.set(wcId, resolve)
+    })
+
+    win.once('ready-to-show', () => {
+      if (win.isDestroyed()) return
+      if (parent && !parent.isDestroyed()) {
+        // 吸附主窗：居中悬浮，主窗口移动/缩放时跟随重定位
+        const follow = (): void => this.centerOnParent(win, parent)
+        follow()
+        parent.on('move', follow)
+        parent.on('resize', follow)
+        win.once('closed', () => {
+          parent.off('move', follow)
+          parent.off('resize', follow)
+        })
+      }
+      win.show()
+      win.focus()
+    })
+    win.on('closed', () => {
+      // 注意：closed 之后访问 win.webContents 会抛 "Object has been destroyed"，必须用创建时保存的 id
+      this.metas.delete(wcId)
+      this.permissionPayloads.delete(wcId)
+      this.permissionWins.delete(wcId)
+      this.permissionSizes.delete(wcId)
+      const resolve = this.permissionResolvers.get(wcId)
+      this.permissionResolvers.delete(wcId)
+      // 关窗即拒绝：Esc / Alt+F4 / 系统强制关闭都不该被解读成允许
+      if (resolve) resolve('deny')
+    })
+    this.permissionWins.set(wcId, win)
+    this.loadRenderer(win, '/overlay/permission')
+    return { window: win, decision }
+  }
+
+  /** 权限窗口渲染层取弹窗内容；窗口不在会话中（竞态）时返回 null（渲染层据此按「拒绝」兜底） */
+  permissionGetFor(webContentsId: number): PermissionDialogPayload | null {
+    return this.permissionPayloads.get(webContentsId) ?? null
+  }
+
+  /** 权限窗口渲染层提交决策：解析等待中的 Promise（窗口由调用方 finally 销毁） */
+  permissionAnswer(webContentsId: number, decision: 'allow' | 'deny'): void {
+    const resolve = this.permissionResolvers.get(webContentsId)
+    if (!resolve) return
+    this.permissionResolvers.delete(webContentsId)
+    this.permissionPayloads.delete(webContentsId)
+    resolve(decision)
+  }
+
+  /** 内容自适应高度：渲染层量出卡片高度后收紧窗口（限幅防溢出），并重新居中到主窗口 */
+  permissionResize(webContentsId: number, height: number): void {
+    const win = this.permissionWins.get(webContentsId)
+    if (!win || win.isDestroyed()) return
+    const h = Math.min(Math.max(120, Math.round(height)), 1200)
+    this.permissionSizes.set(webContentsId, h)
+    win.setContentSize(460, h)
+    this.centerOnParent(win, this.getMainWindow())
+  }
+
+  /** 手动拖拽移动（透明窗体上 -webkit-app-region 失效）：按渲染层上报的位移增量移动。
+   *  跨 DPI 显示器拖动时系统会重算窗口尺寸导致「变形」，这里连位置带尺寸一起强制回写。 */
+  permissionMove(webContentsId: number, dx: number, dy: number): void {
+    const win = this.permissionWins.get(webContentsId)
+    if (!win || win.isDestroyed()) return
+    const [x = 0, y = 0] = win.getPosition()
+    const [w = 460] = win.getContentSize()
+    const h = this.permissionSizes.get(webContentsId) ?? win.getContentSize()[1] ?? 240
+    win.setBounds({ x: x + Math.round(dx), y: y + Math.round(dy), width: w, height: h })
+  }
+
+  /** 把小窗口居中定位到 parent 的可视范围内 */
+  private centerOnParent(win: BrowserWindow, parent?: BrowserWindow | null): void {
+    if (!parent || parent.isDestroyed() || win.isDestroyed()) return
+    const b = parent.getBounds()
+    const [w = 0, h = 0] = win.getContentSize()
+    win.setPosition(Math.round(b.x + (b.width - w) / 2), Math.round(b.y + (b.height - h) / 2))
   }
 
   /** 退出前关闭全部独立工具窗口 */

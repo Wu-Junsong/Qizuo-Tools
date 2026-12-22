@@ -227,6 +227,15 @@ export interface PermissionRecord {
   decidedAt: number
 }
 
+/** 权限确认弹窗载荷：主进程创建权限小窗口时携带，经 permission:get 交渲染层展示 */
+export interface PermissionDialogPayload {
+  title: string
+  message: string
+  detail: string
+  allowLabel: string
+  denyLabel: string
+}
+
 export type AuthAction = 'requested' | 'granted' | 'denied' | 'revoked'
 
 export interface AuthRecord {

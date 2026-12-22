@@ -105,6 +105,9 @@ export function createToolContext(pluginId: string): ToolContext {
       listDirectory: async (opts: ListDirectoryOptions): Promise<DirEntry[]> => {
         return (await invoke('file', 'listDirectory', [opts])) as DirEntry[]
       },
+      ensureDirectory: async (dir: string): Promise<boolean> => {
+        return Boolean(await invoke('file', 'ensureDirectory', [dir]))
+      },
       rename: async (opts: RenameFileOptions): Promise<string> => {
         return String(await invoke('file', 'rename', [opts]))
       },

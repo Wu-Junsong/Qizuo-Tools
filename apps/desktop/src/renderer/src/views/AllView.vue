@@ -143,13 +143,30 @@ async function toggleFavorite(id: string): Promise<void> {
 }
 
 .home-view__search {
-  max-width: 720px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* 胶囊造型：圆角、悬停微升、聚焦光晕 */
+.home-view__search :deep(.n-input) {
+  border-radius: 999px;
+  transition: box-shadow 0.2s ease;
+}
+
+.home-view__search :deep(.n-input:hover) {
+  box-shadow: 0 2px 10px rgb(0 100 255 / 8%);
+}
+
+.home-view__search :deep(.n-input.n-input--focus) {
+  box-shadow: 0 4px 18px rgb(0 100 255 / 14%);
 }
 
 .home-view__kbd {
   font-family: var(--qz-mono);
   color: var(--qz-text-2);
   white-space: nowrap;
+  border-radius: 999px;
 }
 
 .home-section {

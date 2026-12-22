@@ -15,13 +15,16 @@ const copying = ref(false)
 const saving = ref(false)
 const error = ref('')
 
-/** 发起交互截图：覆盖层上框选，确定后返回所选区域 */
+/** 发起交互截图：覆盖层上框选，确定后返回所选区域并自动复制到剪贴板 */
 async function start(): Promise<void> {
   capturing.value = true
   error.value = ''
   try {
     const dataUrl = await ctx.screenColor.capture()
-    if (dataUrl) result.value = dataUrl
+    if (dataUrl) {
+      result.value = dataUrl
+      await doCopy('截图完成，已自动复制到剪贴板')
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '截屏失败'
   } finally {
@@ -29,17 +32,21 @@ async function start(): Promise<void> {
   }
 }
 
-async function copy(): Promise<void> {
+async function doCopy(msg: string): Promise<void> {
   if (!result.value) return
   copying.value = true
   try {
     await ctx.clipboard.writeImage(result.value)
-    toast.success('已复制到剪贴板')
+    toast.success(msg)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '复制失败'
   } finally {
     copying.value = false
   }
+}
+
+async function copy(): Promise<void> {
+  await doCopy('已复制到剪贴板')
 }
 
 function timestamp(): string {
@@ -76,7 +83,7 @@ async function save(): Promise<void> {
         开始截图
       </n-button>
       <span class="shot-tool__hint">
-        全部屏幕变灰后直接拖出框选区，框选框可拖动换位置；按 √ 确定（Esc 取消）
+        全部屏幕变灰后拖出框选区，可直接标注（图形 / 画笔 / 文字 / 马赛克，Ctrl+Z 撤销）；按 √ 确认（Esc 取消）
       </span>
     </div>
 
@@ -131,6 +138,9 @@ async function save(): Promise<void> {
 
 .shot-tool__preview {
   max-width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+  align-self: center;
   border: 1px solid var(--qz-border);
   border-radius: var(--qz-r-md);
 }

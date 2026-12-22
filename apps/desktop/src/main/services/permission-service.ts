@@ -7,6 +7,7 @@ import {
   SENSITIVE_METHOD_EXEMPTIONS,
   isCapabilityId,
   type CapabilityId,
+  type PermissionDialogPayload,
   type PermissionRecord,
   type ToolManifest
 } from '@qizuo/plugin-sdk'
@@ -15,13 +16,8 @@ import type { PermissionsRepo } from '../repositories/permissions-repo'
 
 export type CallerWindowMeta = { kind: 'main' } | { kind: 'tool'; pluginId: string }
 
-export interface PermissionConfirmRequest {
-  title: string
-  message: string
-  detail: string
-  allowLabel: string
-  denyLabel: string
-}
+/** 敏感能力确认请求：字段即权限弹窗载荷（SDK PermissionDialogPayload 单一真源，PermissionDialog.vue 同构展示） */
+export type PermissionConfirmRequest = PermissionDialogPayload
 
 export type PermissionConfirmFn = (req: PermissionConfirmRequest) => Promise<'allow' | 'deny'>
 

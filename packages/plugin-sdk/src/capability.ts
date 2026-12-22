@@ -125,6 +125,8 @@ export interface FileApi {
   openDirectory(): Promise<OpenedDirectory | null>
   /** 列出目录内容 */
   listDirectory(opts: ListDirectoryOptions): Promise<DirEntry[]>
+  /** 确保目录存在（递归创建）；路径必须在用户授权范围内，返回是否成功 */
+  ensureDirectory(dir: string): Promise<boolean>
   /** 重命名（同目录内改名），返回新文件的绝对路径 */
   rename(opts: RenameFileOptions): Promise<string>
   /** 写入已存在的文件路径（用于「预览后原地保存」） */

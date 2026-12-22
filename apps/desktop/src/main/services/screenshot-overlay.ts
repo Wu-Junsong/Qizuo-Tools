@@ -79,10 +79,48 @@ export class ScreenshotOverlayService {
         this.dataByWcId.set(win.webContents.id, { dataUrl: capture.dataUrl, mode })
         this.overlays.push(win)
         const setup = (): void => {
-          if (!win.isDestroyed()) {
-            win.show()
-            win.focus()
+          if (win.isDestroyed()) return
+          // 先全透明再显示：躲开 Windows 开窗缩放动画与铺满校正期间的尺寸跳动
+          // （否则用户会看到「闪一下 → 放大 → 才变灰」），校正完成后一次性显形。
+          win.setOpacity(0)
+          win.show()
+          win.focus()
+          const reveal = (): void => {
+            if (!win.isDestroyed()) win.setOpacity(1)
           }
+          // 兜底：校正流程异常时也要恢复可见，不能让屏幕永远「少一层」
+          const safety = setTimeout(reveal, 1500)
+          // Windows 坑：显示时会把 resizable:false 的无边框窗口钳制到工作区
+          // （高度少一个任务栏高度，底部露出真实桌面）。显示后必须按显示器
+          // 边界强制重设；且钳制时机不定（首次呈现时可能再次生效），所以
+          // 轮询校正到尺寸稳定为止。DPI 取整可能有 1~2 DIP 误差，容差内即算铺满。
+          const enforce = (attempt: number): void => {
+            if (win.isDestroyed()) {
+              clearTimeout(safety)
+              return
+            }
+            win.setBounds({ x: capture.x, y: capture.y, width: capture.width, height: capture.height })
+            setTimeout(() => {
+              if (win.isDestroyed()) {
+                clearTimeout(safety)
+                return
+              }
+              const b = win.getBounds()
+              if (Math.abs(b.width - capture.width) > 2 || Math.abs(b.height - capture.height) > 2) {
+                enforce(attempt + 1)
+              } else {
+                clearTimeout(safety)
+                // 留痕：铺满校正结果（排查 Windows 钳制问题时用）
+                this.deps.logger.info('overlay-bounds-fixed', {
+                  attempt,
+                  display: capture,
+                  win: b
+                })
+                reveal()
+              }
+            }, 150)
+          }
+          enforce(0)
         }
         win.once('ready-to-show', setup)
         // 用户 Alt+F4 / 系统强制关闭：等同取消。

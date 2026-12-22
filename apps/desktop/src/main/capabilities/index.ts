@@ -48,6 +48,8 @@ export interface CapabilityHandlers {
   openDirectory(): Promise<OpenedDirectory | null>
   /** 列出目录内容 */
   listDirectory(opts: ListDirectoryOptions): Promise<DirEntry[]>
+  /** 确保目录存在（递归创建，路径需已授权） */
+  ensureDirectory(dir: string): Promise<boolean>
   /** 重命名文件 */
   renameFile(opts: RenameFileOptions): Promise<string>
   /** 写入已授权的路径 */
@@ -335,6 +337,13 @@ export class CapabilityDispatcher {
         listOpts.extensions = opts.extensions.filter((e): e is string => typeof e === 'string')
       }
       return this.deps.handlers.listDirectory(listOpts)
+    }
+    if (method === 'ensureDirectory') {
+      const dir = args[0]
+      if (typeof dir !== 'string' || !dir.trim()) {
+        throw new AppError('INVALID_ARG', '缺少目录路径')
+      }
+      return this.deps.handlers.ensureDirectory(dir)
     }
     if (method === 'rename') {
       const opts = args[0]

@@ -71,6 +71,12 @@ const api: QizuoApi = {
     done: (payload: { cancelled: boolean; dataUrl?: string; hex?: string }) =>
       invoke(CH.OVERLAY_DONE, payload)
   },
+  permission: {
+    get: () => invoke(CH.PERMISSION_GET),
+    answer: (decision: 'allow' | 'deny') => invoke(CH.PERMISSION_ANSWER, { decision }),
+    resize: (height: number) => invoke(CH.PERMISSION_RESIZE, { height }),
+    move: (dx: number, dy: number) => invoke(CH.PERMISSION_MOVE, { dx, dy })
+  },
   mcp: {
     status: () => invoke(CH.MCP_STATUS),
     listTools: () => invoke(CH.MCP_LIST_TOOLS),

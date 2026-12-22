@@ -265,7 +265,13 @@ onMounted(loadPermissions)
               </n-button>
             </li>
           </ul>
-          <p class="qz-hint">撤回后，工具下次使用该能力时会重新询问。</p>
+          <p class="qz-hint">
+            {{
+              permissions.some((p) => p.decision === 'granted')
+                ? '撤回后，工具下次使用该能力时会重新询问。'
+                : '拒绝仅本次会话生效，重启应用（或下次打开工具申请时选择「允许」）即可恢复。'
+            }}
+          </p>
         </section>
 
         <section class="detail-section">

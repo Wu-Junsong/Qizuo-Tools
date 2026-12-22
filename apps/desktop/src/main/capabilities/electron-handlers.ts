@@ -1,7 +1,7 @@
 import { app, clipboard, dialog, shell } from 'electron'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { readdir, rename as renamePath, rm, stat, writeFile } from 'node:fs/promises'
+import { readdir, rename as renamePath, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { basename, dirname, extname, join } from 'node:path'
 import {
@@ -214,6 +214,17 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
         )
       }
       return entries
+    },
+
+    /** 确保目录存在（递归创建）；路径必须落在用户已授权的范围内 */
+    async ensureDirectory(dir: string): Promise<boolean> {
+      const p = typeof dir === 'string' ? dir.trim() : ''
+      if (!p) throw new AppError('INVALID_ARG', '缺少目录路径')
+      if (!grants.isGranted(p)) {
+        throw new AppError('PERMISSION_DENIED', '该目录不在用户授权范围内，请先通过「选择文件夹」授权')
+      }
+      await mkdir(p, { recursive: true })
+      return true
     },
 
     async renameFile(opts: RenameFileOptions): Promise<string> {

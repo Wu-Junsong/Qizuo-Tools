@@ -17,7 +17,7 @@ import { UsageService } from '../services/usage-service'
 import { NoticeService } from '../services/notice-service'
 import { PluginRegistry } from '../services/plugin-registry'
 import { PluginStorage } from '../services/plugin-storage'
-import { PermissionService } from '../services/permission-service'
+import { PermissionService, type PermissionConfirmRequest } from '../services/permission-service'
 import { ShortcutService } from '../services/shortcut-service'
 import { AutostartService, isSilentStart } from '../services/autostart-service'
 import { NotificationService } from '../services/notification-service'
@@ -100,25 +100,6 @@ async function start(): Promise<void> {
   const storage = new PluginStorage({ db, kv: new KvRepo(db) })
   const installer = new PluginInstaller({ db, pluginsRepo, registry, userDataDir, platform, logger })
 
-  const permissions = new PermissionService({
-    findManifest: (id) => registry.getManifest(id),
-    permissions: permissionsRepo,
-    authRecords: authRecordsRepo,
-    confirm: async (req) => {
-      const res = await dialog.showMessageBox({
-        type: 'question',
-        title: req.title,
-        message: req.message,
-        detail: req.detail,
-        buttons: [req.allowLabel, req.denyLabel],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true
-      })
-      return res.response === 0 ? 'allow' : 'deny'
-    }
-  })
-
   const windows = new WindowManager({
     settings,
     logger,
@@ -134,6 +115,32 @@ async function start(): Promise<void> {
       } catch {
         // 系统通知不可用时仅保留应用内 Toast
       }
+    }
+  })
+
+  // 权限确认弹窗（自定义小窗口替代原生 dialog）：
+  // 串行队列 —— 同一时刻只允许一个权限窗口等待决策，并发请求按创建顺序排队
+  let permissionQueue: Promise<unknown> = Promise.resolve()
+  const confirmWithDialog = async (req: PermissionConfirmRequest): Promise<'allow' | 'deny'> => {
+    const { window, decision } = windows.createPermissionWindow(req)
+    try {
+      return await decision
+    } finally {
+      // 决策已出（或窗口已被关闭）：立即销毁回收；不用 close，避免误触「隐藏到托盘」等拦截逻辑
+      if (!window.isDestroyed()) window.destroy()
+    }
+  }
+
+  const permissions = new PermissionService({
+    findManifest: (id) => registry.getManifest(id),
+    permissions: permissionsRepo,
+    authRecords: authRecordsRepo,
+    confirm: (req) => {
+      // 排在前一个权限窗口之后：前一个出结果（或失败）才轮到下一个创建窗口
+      const task = permissionQueue.then(() => confirmWithDialog(req))
+      // 队列吞掉失败：单个窗口异常不阻断后续排队（confirmWithDialog 内部已兜底拒绝）
+      permissionQueue = task.then(() => undefined, () => undefined)
+      return task
     }
   })
 

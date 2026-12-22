@@ -19,7 +19,7 @@ export const manifest: ToolManifest = {
     {
       id: 'process',
       reason: '使用应用内置的 7-Zip（7z.exe）完成压缩与解压，无需本机安装',
-      methods: ['exec', 'which']
+      methods: ['exec', 'which', 'progress', 'cancel']
     }
   ],
   builtin: true,

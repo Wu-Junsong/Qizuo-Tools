@@ -11,6 +11,7 @@ import type {
   AuthRecord,
   OpenMode,
   PendingIntent,
+  PermissionDialogPayload,
   PermissionRecord,
   SelfState,
   Settings,
@@ -71,6 +72,15 @@ export interface QizuoApi {
   readonly overlay: {
     get(): Promise<IpcResult<{ dataUrl: string; mode: 'screenshot' | 'pick' } | null>>
     done(payload: { cancelled: boolean; dataUrl?: string; hex?: string }): Promise<IpcResult<boolean>>
+  }
+  /** 权限确认弹窗专用：permission 窗口渲染进程取弹窗内容、提交决策、按内容高度收窗（主/工具窗口调用会被拒绝） */
+  readonly permission: {
+    get(): Promise<IpcResult<PermissionDialogPayload | null>>
+    answer(decision: 'allow' | 'deny'): Promise<IpcResult<boolean>>
+    /** 内容渲染完成后上报卡片高度，主进程把窗口收紧到内容大小 */
+    resize(height: number): Promise<IpcResult<boolean>>
+    /** 按位移增量移动窗口（透明窗体上 -webkit-app-region 拖拽失效，走手动移动） */
+    move(dx: number, dy: number): Promise<IpcResult<boolean>>
   }
   /** MCP：宿主服务状态、外部 MCP server 管理、已注册工具清单 */
   readonly mcp: {

@@ -7,6 +7,7 @@ import { registerCapabilitiesIpc } from './capabilities.ipc'
 import { registerWindowIpc } from './window.ipc'
 import { registerMcpIpc } from './mcp.ipc'
 import { registerScreenshotOverlayIpc } from './screenshot.ipc'
+import { registerPermissionDialogIpc } from './permission.ipc'
 
 export function registerAllIpc(): void {
   registerAppIpc()
@@ -18,4 +19,5 @@ export function registerAllIpc(): void {
   registerWindowIpc()
   registerMcpIpc()
   registerScreenshotOverlayIpc()
+  registerPermissionDialogIpc()
 }
