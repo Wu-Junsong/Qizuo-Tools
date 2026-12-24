@@ -31,8 +31,14 @@ export interface TodoItem {
   text: string
   /** 决定四象限归属 */
   quadrant: QuadrantKey
-  /** 决定看板列（与 quadrant 两维独立） */
+  /** 看板列（与 quadrant 联动：紧急象限 ↔ 进行中，非紧急 ↔ 待办，完成时移出紧急象限） */
   status: BoardStatus
+}
+
+/** 待规划事项：挂件左栏候选清单，拖拽/点选到日历后转为当日日程 */
+export interface BacklogItem {
+  id: string
+  text: string
 }
 
 export type ViewKey = 'month' | 'week' | 'quadrant' | 'board'
@@ -43,6 +49,8 @@ export type ViewKey = 'month' | 'week' | 'quadrant' | 'board'
 export const STORAGE_KEY = 'qizuo:desktop-calendar:schedules'
 /** 待办存储键（四象限与看板共用）：结构 Array<{ id, text, quadrant, status }> */
 export const TODO_KEY = 'qizuo:desktop-calendar:todos'
+/** 待规划事项存储键：结构 Array<{ id, text }> */
+export const BACKLOG_KEY = 'qizuo:desktop-calendar:backlog'
 /** 挂件卡片不透明度存储键（0.1–1 的数字字符串） */
 export const OPACITY_KEY = 'qizuo:desktop-calendar:opacity'
 /** 挂件位置锁定存储键（'1' 锁定 / '0' 可拖动） */
@@ -57,12 +65,16 @@ export const GRID_CELLS = 42
 /** 月历格内日程条最多展示条数（其余聚合成「+n」） */
 export const MAX_CHIPS = 2
 
-/** 日程配色（macOS 挂件风格，按当日条目序号循环） */
-export const CHIP_COLORS: readonly string[] = ['#0a84ff', '#34c759', '#ff9f0a', '#ff375f', '#af52de']
+/**
+ * 日程配色（按当日条目序号循环）。
+ * 注意刻意避开四象限四色（红 #ff3b30 / 橙 #ff9f0a / 蓝 #0a84ff / 灰 #8e8e93），
+ * 左栏图例里「日程配色」与四象限统计两组色点相邻，撞色会被误读成待办分类。
+ */
+export const CHIP_COLORS: readonly string[] = ['#00c7be', '#30d158', '#bf5af2', '#5e5ce6', '#ff6b9d']
 
-/** 按序号循环取日程配色（越界兜底为第 0 号蓝） */
+/** 按序号循环取日程配色（越界兜底为第 0 号青） */
 export function chipColor(i: number): string {
-  return CHIP_COLORS[i % CHIP_COLORS.length] ?? CHIP_COLORS[0] ?? '#0a84ff'
+  return CHIP_COLORS[i % CHIP_COLORS.length] ?? CHIP_COLORS[0] ?? '#00c7be'
 }
 
 export const VIEWS: { key: ViewKey; label: string }[] = [
@@ -255,6 +267,28 @@ export function loadTodos(): TodoItem[] {
   }
 }
 
+/** 读待规划事项：逐条校验 id/text，坏数据丢弃 */
+export function loadBacklog(): BacklogItem[] {
+  try {
+    const raw = window.localStorage.getItem(BACKLOG_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const items: BacklogItem[] = []
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue
+      const id = (entry as { id?: unknown }).id
+      const text = (entry as { text?: unknown }).text
+      if (typeof id === 'string' && typeof text === 'string') {
+        items.push({ id, text })
+      }
+    }
+    return items
+  } catch {
+    return []
+  }
+}
+
 /* ------------------------------ 挂件外观设置（锁定 / 透明度） ------------------------------ */
 
 /** 卡片不透明度下限：再低就看不清内容了 */
@@ -320,6 +354,8 @@ watch(widgetLocked, (value) => {
 export const schedules = ref<ScheduleMap>(loadSchedules())
 /** 待办（四象限/看板共用同一集合） */
 export const todos = ref<TodoItem[]>(loadTodos())
+/** 待规划事项（挂件左栏候选清单，插件页同步展示） */
+export const backlog = ref<BacklogItem[]>(loadBacklog())
 
 /*
  * 回灌去重：storage 事件只在「另一个」窗口触发，但对面窗口同步后 watcher 又会
@@ -328,6 +364,7 @@ export const todos = ref<TodoItem[]>(loadTodos())
  */
 let lastSchedules = JSON.stringify(schedules.value)
 let lastTodos = JSON.stringify(todos.value)
+let lastBacklog = JSON.stringify(backlog.value)
 
 watch(
   schedules,
@@ -359,6 +396,21 @@ watch(
   { deep: true }
 )
 
+watch(
+  backlog,
+  (value) => {
+    const raw = JSON.stringify(value)
+    if (raw === lastBacklog) return
+    lastBacklog = raw
+    try {
+      window.localStorage.setItem(BACKLOG_KEY, raw)
+    } catch {
+      // 本地存储不可用时静默：当次会话仍可使用
+    }
+  },
+  { deep: true }
+)
+
 /**
  * 监听 storage 事件实现插件页 ↔ 挂件跨窗口实时同步。
  * storage 事件只在另一个窗口触发（本窗口自己的写入不触发），收到后直接重读。
@@ -373,6 +425,10 @@ function onStorage(ev: StorageEvent): void {
   if (ev.key === null || ev.key === TODO_KEY) {
     todos.value = loadTodos()
     lastTodos = JSON.stringify(todos.value)
+  }
+  if (ev.key === null || ev.key === BACKLOG_KEY) {
+    backlog.value = loadBacklog()
+    lastBacklog = JSON.stringify(backlog.value)
   }
   if (ev.key === null || ev.key === OPACITY_KEY) {
     cardOpacity.value = loadOpacity()
@@ -440,11 +496,28 @@ export function removeTodo(id: string): void {
 }
 
 export function setTodoQuadrant(id: string, quadrant: QuadrantKey): void {
-  todos.value = todos.value.map((t) => (t.id === id ? { ...t, quadrant } : t))
+  // 联动：象限变化同时落对应看板列（紧急 → 进行中，非紧急 → 待办）
+  const status = statusForQuadrant(quadrant)
+  todos.value = todos.value.map((t) => (t.id === id ? { ...t, quadrant, status } : t))
 }
 
 export function setTodoStatus(id: string, status: BoardStatus): void {
-  todos.value = todos.value.map((t) => (t.id === id ? { ...t, status } : t))
+  todos.value = todos.value.map((t) => {
+    if (t.id !== id) return t
+    // 联动：推到「完成」时移出紧急象限（紧急象限 0/2 → 对应非紧急象限 1/3，保留重要性维度）
+    if (status === 'done' && (t.quadrant === 0 || t.quadrant === 2)) {
+      return { ...t, status, quadrant: t.quadrant === 0 ? 1 : 3 }
+    }
+    return { ...t, status }
+  })
+}
+
+/**
+ * 象限 → 看板状态联动映射：紧急象限（0 重要且紧急 / 2 紧急不重要）的事正在做 →「进行中」；
+ * 非紧急象限（1 / 3）的事在计划里 →「待办」。
+ */
+export function statusForQuadrant(q: QuadrantKey): BoardStatus {
+  return q === 0 || q === 2 ? 'doing' : 'todo'
 }
 
 const QUADRANT_CYCLE: QuadrantKey[] = [0, 1, 2, 3]
@@ -453,7 +526,9 @@ const QUADRANT_CYCLE: QuadrantKey[] = [0, 1, 2, 3]
 export function cycleTodoQuadrant(id: string): void {
   const item = todos.value.find((t) => t.id === id)
   if (!item) return
-  setTodoQuadrant(id, QUADRANT_CYCLE[(item.quadrant + 1) % 4] ?? item.quadrant)
+  const q = QUADRANT_CYCLE[(item.quadrant + 1) % 4] ?? item.quadrant
+  if (q === undefined || q === item.quadrant) return
+  setTodoQuadrant(id, q)
 }
 
 /** 看板视图：← → 在相邻列间移动（首列 ← / 末列 → 无效果） */
@@ -463,6 +538,20 @@ export function moveTodoBoard(id: string, dir: 1 | -1): void {
   const idx = BOARD.findIndex((b) => b.key === item.status)
   const next = Math.min(Math.max(idx + dir, 0), BOARD.length - 1)
   setTodoStatus(id, BOARD[next]?.key ?? item.status)
+}
+
+/** 添加待规划事项；文本为空返回 null */
+export function addBacklog(text: string): BacklogItem | null {
+  const t = text.trim()
+  if (!t) return null
+  const item: BacklogItem = { id: genId(), text: t }
+  backlog.value = [...backlog.value, item]
+  return item
+}
+
+/** 删除待规划事项 */
+export function removeBacklog(id: string): void {
+  backlog.value = backlog.value.filter((item) => item.id !== id)
 }
 
 /* ------------------------------ 视图导航状态（UI 共享） ------------------------------ */

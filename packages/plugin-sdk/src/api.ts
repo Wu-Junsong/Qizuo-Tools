@@ -172,13 +172,21 @@ export interface QizuoApi {
     }): Promise<IpcResult<boolean>>
   }
   /** 桌面日历：主窗口开关桌面小组件；日历窗口自身拖拽移动 */
+  /** 吸附胶囊日历：主窗口开关胶囊；日历窗口自身拖拽移动与模式切换 */
   readonly calendar: {
-    /** 切换桌面日历显示/隐藏（主窗口调用），返回切换后的可见状态 */
+    /** 切换日历胶囊显示/隐藏（主窗口调用），返回切换后的可见状态 */
     toggle(): Promise<IpcResult<boolean>>
-    /** 查询桌面日历当前是否可见 */
-    state(): Promise<IpcResult<{ visible: boolean }>>
-    /** 按位移增量移动日历窗口（仅日历窗口可调，主/工具窗口调用会被拒绝） */
-    move(dx: number, dy: number): Promise<IpcResult<boolean>>
+    /** 查询胶囊当前状态（可见性 + 模式 + 吸附边） */
+    state(): Promise<IpcResult<{ visible: boolean; mode: 'pill' | 'panel'; edge: 'left' | 'top' | 'right' }>>
+    /** 按位移增量移动日历窗口并按左/上/右边缘就近吸附（仅日历窗口可调），返回吸附后落位 */
+    move(
+      dx: number,
+      dy: number
+    ): Promise<IpcResult<{ mode: 'pill' | 'panel'; edge: 'left' | 'top' | 'right' } | null>>
+    /** 切换胶囊/面板模式（仅日历窗口可调），返回切换后落位 */
+    mode(
+      mode: 'pill' | 'panel'
+    ): Promise<IpcResult<{ mode: 'pill' | 'panel'; edge: 'left' | 'top' | 'right' } | null>>
   }
   /** MCP：宿主服务状态、外部 MCP server 管理、已注册工具清单 */
   readonly mcp: {

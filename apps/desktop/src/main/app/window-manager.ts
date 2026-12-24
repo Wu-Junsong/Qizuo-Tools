@@ -263,13 +263,15 @@ export class WindowManager {
   }
 
   /**
-   * 创建桌面日历小组件窗口：透明、无边框、不进任务栏、**不置顶**（与覆盖窗的关键区别）。
-   * 显示后由 DesktopCalendarService 用 PowerShell SetParent 钉到桌面图标层之后的
-   * WorkerW，最终层级 = 桌面图标之上、所有普通窗口之下。
-   * meta 复用 kind='overlay'：走同一份通道白名单（CALENDAR_MOVE 已加入 OVERLAY_ALLOWED）。
+   * 创建日历吸附胶囊窗口：透明、无边框、不进任务栏、**悬浮置顶**（floating 级，
+   * 高于普通窗口低于全屏应用——胶囊要随时可点，这是它与桌面挂件方案的本质区别，
+   * 也彻底避开了 Win+D 抬桌面层导致挂件被盖的死角，见 docs/踩坑记录.md）。
+   * meta 复用 kind='overlay'：走同一份通道白名单（CALENDAR_MOVE / CALENDAR_MODE
+   * 已加入 OVERLAY_ALLOWED）。
    * 透明窗体不能设 backgroundColor（Windows 上会变不透明白底，见 docs/踩坑记录.md）。
+   * 不用 Acrylic：胶囊/面板是深色半透明卡片，且磨砂须按窗口矩形铺满（胶囊形态不需要）。
    */
-  createDesktopWidgetWindow(
+  createCapsuleWindow(
     bounds: { x: number; y: number; width: number; height: number },
     route = '/overlay/desktop-calendar'
   ): BrowserWindow {
@@ -286,7 +288,7 @@ export class WindowManager {
       focusable: true,
       skipTaskbar: true,
       hasShadow: false,
-      // 不设 alwaysOnTop：日历要位于普通窗口之下，只压过桌面图标
+      alwaysOnTop: true,
       webPreferences: {
         preload: this.deps.preloadPath,
         contextIsolation: true,

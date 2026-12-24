@@ -97,13 +97,15 @@ export const CH = {
   /** 区域选择覆盖窗提交框选结果（仅覆盖窗可调，见 ipc/guard.ts OVERLAY_ALLOWED） */
   RECORD_REGION_DONE: 'qizuo:record:regionDone',
 
-  // 桌面日历（钉在桌面图标层上的小组件窗口 + 主窗口工具页开关面板）：
-  // TOGGLE / STATE 由主窗口调用；MOVE 仅日历窗口可调（日历窗口复用 kind='overlay'，
+  // 吸附胶囊日历（屏幕边缘胶囊 + 点击弹出面板；主窗口工具页开关面板）：
+  // TOGGLE / STATE 由主窗口调用；MOVE / MODE 仅日历窗口可调（日历窗口复用 kind='overlay'，
   // 走 guard.ts 的 OVERLAY_ALLOWED 白名单）
   CALENDAR_TOGGLE: 'qizuo:calendar:toggle',
   CALENDAR_STATE: 'qizuo:calendar:state',
   /** 日历窗口按位移增量移动自身（透明窗体拖拽失效，走 PermissionDialog 同款手动模式） */
-  CALENDAR_MOVE: 'qizuo:calendar:move'
+  CALENDAR_MOVE: 'qizuo:calendar:move',
+  /** 日历窗口切换胶囊/面板模式（主进程调整窗口尺寸并按边缘吸附定位） */
+  CALENDAR_MODE: 'qizuo:calendar:mode'
 } as const
 
 export type Channel = (typeof CH)[keyof typeof CH]

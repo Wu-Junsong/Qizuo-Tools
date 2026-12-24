@@ -105,7 +105,8 @@ const api: QizuoApi = {
   calendar: {
     toggle: () => invoke(CH.CALENDAR_TOGGLE),
     state: () => invoke(CH.CALENDAR_STATE),
-    move: (dx: number, dy: number) => invoke(CH.CALENDAR_MOVE, { dx, dy })
+    move: (dx: number, dy: number) => invoke(CH.CALENDAR_MOVE, { dx, dy }),
+    mode: (mode: 'pill' | 'panel') => invoke(CH.CALENDAR_MODE, { mode })
   },
   mcp: {
     status: () => invoke(CH.MCP_STATUS),

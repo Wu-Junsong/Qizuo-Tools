@@ -28,6 +28,9 @@ namespace Qizuo.Responses
     /// <summary>无权限访问该资源</summary>
     public const int Forbidden = 2002;
 
+    /// <summary>客户端请求头校验失败（/client 路由的 X-Encrypted-Data 等四头验证未通过）</summary>
+    public const int ClientAuthFailed = 2101;
+
     /// <summary>参数校验失败（含字段级明细）</summary>
     public const int ValidationFailed = 3001;
 

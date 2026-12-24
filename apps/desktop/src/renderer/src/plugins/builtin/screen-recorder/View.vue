@@ -136,7 +136,6 @@ const stopping = ref(false)
 // 非响应式录制内部状态（响应式包装会拖慢分块写入）
 let recorder: MediaRecorder | null = null
 let rawStream: MediaStream | null = null
-let sysStream: MediaStream | null = null
 let micStream: MediaStream | null = null
 let audioCtx: AudioContext | null = null
 let drawTimer: number | null = null
@@ -158,28 +157,15 @@ function pickMimeType(withAudio: boolean): string {
   return ''
 }
 
-/** 采集音频轨：系统声音走桌面声环（Electron 专用约束），麦克风走普通设备采集；
- *  双开时经 WebAudio 混成一条轨。某一路失败时提示并继续（保证视频能录上）。 */
-async function collectAudioTracks(sourceId: string): Promise<MediaStreamTrack[]> {
+/** 采集音频轨：系统声音用「视频+声环合并请求」拿到的流，麦克风走普通设备采集；
+ *  双开时经 WebAudio 混成一条轨。麦克风某一路失败时提示并继续（保证视频能录上）。
+ *
+ *  关键坑（踩坑记录）：桌面声环不能对同一个 chromeMediaSourceId 单独发第二次
+ *  getUserMedia——那次请求会抢占捕获会话，第一次的视频轨从此不出帧（录出来全白）。
+ *  所以系统声音必须与视频在同一次请求里获取（sysReady 即合并请求的返回流）。 */
+async function collectAudioTracks(sysReady: MediaStream | null): Promise<MediaStreamTrack[]> {
   const streams: MediaStream[] = []
-  if (sysAudio.value) {
-    try {
-      const constraints = {
-        audio: {
-          mandatory: {
-            chromeMediaSource: 'desktop',
-            chromeMediaSourceId: sourceId
-          }
-        }
-      }
-      sysStream = await navigator.mediaDevices.getUserMedia(
-        constraints as unknown as Parameters<typeof navigator.mediaDevices.getUserMedia>[0]
-      )
-      streams.push(sysStream)
-    } catch {
-      toast.info('系统声音采集失败，本次录制将不含系统声音')
-    }
-  }
+  if (sysReady) streams.push(sysReady)
   if (micAudio.value) {
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -220,16 +206,29 @@ async function startRecording(): Promise<void> {
     if (mode.value !== 'region' && targetHeight.value > 0) {
       mandatory.maxHeight = targetHeight.value
     }
-    const constraints = {
-      audio: false,
-      video: { mandatory }
+    // 系统声音开启时必须与视频合并成一次请求（见 collectAudioTracks 注释），失败降级纯视频
+    let sysDegraded = false
+    let sysReady: MediaStream | null = null
+    if (sysAudio.value) {
+      try {
+        rawStream = await navigator.mediaDevices.getUserMedia({
+          audio: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId } },
+          video: { mandatory }
+        } as unknown as Parameters<typeof navigator.mediaDevices.getUserMedia>[0])
+        sysReady = rawStream
+      } catch {
+        sysDegraded = true
+        toast.info('系统声音采集失败，本次录制将不含系统声音')
+      }
     }
-    rawStream = await navigator.mediaDevices.getUserMedia(
-      constraints as unknown as Parameters<typeof navigator.mediaDevices.getUserMedia>[0]
-    )
+    if (!rawStream) {
+      rawStream = await navigator.mediaDevices.getUserMedia(
+        { audio: false, video: { mandatory } } as unknown as Parameters<typeof navigator.mediaDevices.getUserMedia>[0]
+      )
+    }
 
     // 2) 音频轨（可关）＋ 先建落盘会话再启动编码器，避免最早一批分块丢失
-    const audioTracks = await collectAudioTracks(sourceId)
+    const audioTracks = await collectAudioTracks(sysAudio.value && !sysDegraded ? sysReady : null)
     const startRes = await window.qizuo?.record.start()
     if (!startRes || startRes.code !== 'OK' || !startRes.data) {
       throw new Error(startRes?.message || '创建录制会话失败')
@@ -402,8 +401,6 @@ async function cleanup(abort: boolean): Promise<void> {
   }
   rawStream?.getTracks().forEach((t) => t.stop())
   rawStream = null
-  sysStream?.getTracks().forEach((t) => t.stop())
-  sysStream = null
   micStream?.getTracks().forEach((t) => t.stop())
   micStream = null
   if (audioCtx) {

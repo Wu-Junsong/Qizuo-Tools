@@ -18,6 +18,7 @@ import {
   WEEK_LABELS,
   addSchedule,
   addTodo,
+  backlog,
   buildMonthGrid,
   buildWeekDays,
   chipColor,
@@ -26,10 +27,12 @@ import {
   navNext,
   navPrev,
   parseKey,
+  removeBacklog,
   removeSchedule,
   removeTodo,
   schedules,
   selectDate,
+  statusForQuadrant,
   selectedKey,
   timeToMinutes,
   todos,
@@ -45,6 +48,7 @@ import {
   type QuadrantKey,
   type ScheduleItem
 } from './calendar-store'
+import { lunarText } from '@shared/toolkit/lunar'
 
 /**
  * 桌面日历 · 四视图共享组件（月历 / 周历 / 四象限 / 看板）。
@@ -83,11 +87,39 @@ function onHeadDown(ev: MouseEvent): void {
 
 /* ------------------------------ 月历视图 ------------------------------ */
 
-const cells = computed(() => buildMonthGrid(viewYear.value, viewMonth.value, schedules.value, todayKey.value))
+/** 月历 42 格（附农历，参考图风格：阳历数字 + 农历并排） */
+const cells = computed(() =>
+  buildMonthGrid(viewYear.value, viewMonth.value, schedules.value, todayKey.value).map((cell) => ({
+    ...cell,
+    lunar: lunarText(parseKey(cell.key))
+  }))
+)
+
+/* ------------------------------ 待规划事项拖放 ------------------------------ */
+
+/** 当前悬停可接收拖放的日期格（高亮提示）；空串 = 无 */
+const dropKey = ref('')
+
+/** 拖放落到某日格：按 dataTransfer 里的 id 找回待规划条目，转为当日日程并从候选清单移除 */
+function onCellDrop(ev: DragEvent, key: string): void {
+  dropKey.value = ''
+  const id = ev.dataTransfer?.getData('application/x-qz-backlog') ?? ''
+  if (!id) return
+  const item = backlog.value.find((b) => b.id === id)
+  if (!item) return
+  addSchedule(key, item.text)
+  removeBacklog(id)
+}
 
 /* ------------------------------ 周历视图 ------------------------------ */
 
-const weekDays = computed(() => buildWeekDays(selectedKey.value, schedules.value, todayKey.value))
+/** 本周七天（附农历，列头展示 阳历 + 农历） */
+const weekDays = computed(() =>
+  buildWeekDays(selectedKey.value, schedules.value, todayKey.value).map((col) => ({
+    ...col,
+    lunar: lunarText(parseKey(col.key))
+  }))
+)
 
 /** 周历时间窗：6:00 – 24:00（18 小时行），无时间日程放「全天」区 */
 const HOUR_START = 6
@@ -268,7 +300,8 @@ function todosInBoard(status: BoardStatus) {
 const qDraft = ref<Record<QuadrantKey, string>>({ 0: '', 1: '', 2: '', 3: '' })
 
 function addQuadrant(q: QuadrantKey): void {
-  if (addTodo(qDraft.value[q] ?? '', q, 'todo')) qDraft.value[q] = ''
+  // 联动：紧急象限直接落「进行中」，非紧急落「待办」（与换象限规则一致）
+  if (addTodo(qDraft.value[q] ?? '', q, statusForQuadrant(q))) qDraft.value[q] = ''
 }
 
 /** 看板各列输入草稿（按列独立）；象限默认「重要不紧急」 */
@@ -380,11 +413,18 @@ function saveTodoEdit(): void {
           :class="{
             'cb-mo__day--dim': !cell.inMonth,
             'cb-mo__day--today': cell.isToday,
-            'cb-mo__day--selected': cell.key === selectedKey
+            'cb-mo__day--selected': cell.key === selectedKey,
+            'cb-mo__day--drop': dropKey === cell.key
           }"
           @click="selectDate(cell.key)"
+          @dragover.prevent="dropKey = cell.key"
+          @dragleave="dropKey = dropKey === cell.key ? '' : dropKey"
+          @drop.prevent="onCellDrop($event, cell.key)"
         >
-          <span class="cb-mo__day-num">{{ cell.day }}</span>
+          <span class="cb-mo__day-row">
+            <span class="cb-mo__day-num">{{ cell.day }}</span>
+            <span class="cb-mo__day-lunar">{{ cell.lunar }}</span>
+          </span>
           <span
             v-for="(item, i) in cell.items.slice(0, MAX_CHIPS)"
             :key="item.id"
@@ -450,7 +490,8 @@ function saveTodoEdit(): void {
             :class="{ 'cb-wk__head--today': col.isToday, 'cb-wk__head--selected': col.key === selectedKey }"
             @click="selectDate(col.key)"
           >
-            {{ col.label }} {{ col.day }}
+            <span class="cb-wk__head-num">{{ col.label }} {{ col.day }}</span>
+            <span class="cb-wk__head-lunar">{{ col.lunar }}</span>
           </button>
         </div>
         <!-- 全天区：无时间日程 -->
@@ -682,6 +723,9 @@ function saveTodoEdit(): void {
   gap: 8px;
   box-sizing: border-box;
   width: 100%;
+  /* 撑满父容器高度：父级是 flex 列（插件页 .dcal__main / 挂件 .cal__card），
+     不加 flex:1 组件会按内容收缩，月历网格被压扁、下方留大片空白 */
+  flex: 1;
   min-height: 0;
   overflow: hidden;
   color: var(--cb-text);
@@ -887,7 +931,10 @@ function saveTodoEdit(): void {
   min-height: 140px;
   grid-template-columns: repeat(7, 1fr);
   grid-template-rows: repeat(6, 1fr);
-  gap: 2px;
+  /* 网格线：格与格之间浅色单实线（单元格提供右/下边线，容器补左/上边线） */
+  gap: 0;
+  border-top: 1px solid var(--cb-border);
+  border-left: 1px solid var(--cb-border);
 }
 
 .cb-mo__day {
@@ -899,8 +946,11 @@ function saveTodoEdit(): void {
   padding: 2px;
   color: var(--cb-text);
   background: transparent;
+  /* 透明边框供选中态描边用；右/下边线构成网格浅色单实线 */
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-right-color: var(--cb-border);
+  border-bottom-color: var(--cb-border);
+  border-radius: 0;
   cursor: pointer;
 }
 
@@ -908,27 +958,44 @@ function saveTodoEdit(): void {
   background: var(--cb-hover);
 }
 
+.cb-mo__day-row {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+}
+
 .cb-mo__day-num {
   flex: none;
   color: var(--cb-text);
-  font-size: var(--cb-fs-xs);
+  font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  text-align: center;
 }
 
-/* 今天：蓝底白字圆点（macOS 日历风格） */
+/* 农历：阳历右侧小字淡色（参考图风格） */
+.cb-mo__day-lunar {
+  flex: none;
+  color: var(--cb-text-3);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* 今天：蓝底白字小圆角方块（不用圆点，配合直角网格风格） */
 .cb-mo__day--today .cb-mo__day-num {
   min-width: 18px;
   margin: 0 auto;
   color: #ffffff;
   font-weight: 700;
   background: var(--cb-accent);
-  border-radius: 9px;
+  border-radius: 4px;
 }
 
+/* 非当月日期：整格灰底 + 文字淡化（与当月日期明确区分） */
 .cb-mo__day--dim {
   color: var(--cb-text-3);
+  background: var(--cb-seg-bg);
 }
 
 .cb-mo__day--dim .cb-mo__day-num {
@@ -939,6 +1006,12 @@ function saveTodoEdit(): void {
 .cb-mo__day--selected {
   border-color: rgba(10, 132, 255, 0.6);
   background: rgba(10, 132, 255, 0.1);
+}
+
+/* 待规划事项拖放悬停：蓝色虚线框提示「松手落到这天」 */
+.cb-mo__day--drop {
+  background: rgba(10, 132, 255, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(10, 132, 255, 0.8);
 }
 
 .cb-mo__chip {
@@ -1290,6 +1363,11 @@ function saveTodoEdit(): void {
 }
 
 .cb-wk__head {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
   height: 22px;
   padding: 0;
   overflow: hidden;
@@ -1300,6 +1378,12 @@ function saveTodoEdit(): void {
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* 周历列头农历：小字淡色 */
+.cb-wk__head-lunar {
+  color: var(--cb-text-3);
+  font-size: 10px;
 }
 
 .cb-wk__head--today {
@@ -1506,5 +1590,45 @@ function saveTodoEdit(): void {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+</style>
+
+<style>
+/*
+ * 深色主题适配（非 scoped：需要匹配祖先 html[data-theme='dark']）。
+ * useTheme 在每个窗口把解析后的主题写入 html[data-theme]，插件页与胶囊窗口统一跟随；
+ * 深色值取深蓝夜色系，胶囊深蓝底与主窗口深灰底都能协调。
+ */
+html[data-theme='dark'] .cboard {
+  --cb-text: #e7eaf6;
+  --cb-text-2: #a9b1cc;
+  --cb-text-3: #7d86a8;
+  --cb-border: rgba(255, 255, 255, 0.1);
+  --cb-panel: rgba(255, 255, 255, 0.08);
+  --cb-input-bg: rgba(255, 255, 255, 0.14);
+  --cb-seg-bg: rgba(255, 255, 255, 0.12);
+  --cb-hover: rgba(10, 132, 255, 0.3);
+  --cb-chip-text: #e7eaf6;
+  --cb-danger: #ff6b70;
+}
+
+/* 变量覆盖不到的三处硬编码浅色：tab 激活白底 / 周历日程条白底 */
+html[data-theme='dark'] .cb-tabs__item--active {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .cb-wk__event {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .cb-wk__event:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 选中格蓝底在深色下加重一档，保持可辨识 */
+html[data-theme='dark'] .cb-mo__day--selected {
+  background: rgba(10, 132, 255, 0.22);
 }
 </style>

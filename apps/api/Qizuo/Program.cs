@@ -6,6 +6,11 @@ using static Qizuo.Responses.ActionResultExtensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ─── /client 请求头验证──────────────────────────────
+// /client 开头的每个请求都要过 IClientHeaderValidator（四个设备头齐全 + 解密/签名/nonce 校验）；
+// 验证逻辑与失败响应都在 Filters/ClientHeaderValidationMiddleware.cs 里写，替换实现换 DI 注册即可。
+builder.Services.AddSingleton<IClientHeaderValidator, DefaultClientHeaderValidator>();
+
 // ─── 响应结构──────────────────────────────────
 // RFC 7807：全局异常统一输出 application/problem+json（见 Filters/GlobalExceptionHandler）
 builder.Services.AddProblemDetails();
@@ -83,6 +88,9 @@ var app = builder.Build();
 app.UseExceptionHandler();
 
 app.UseHttpsRedirection();
+
+// /client 请求头验证：失败短路，直接写响应（见 Filters/ClientHeaderValidationMiddleware.cs）
+app.UseMiddleware<ClientHeaderValidationMiddleware>();
 
 // 接口文档：开发环境开启 Swagger UI（/swagger）；生产环境默认关闭，
 // 需要时再参照 Loom 加 Swagger:Enabled / Swagger:Token 访问控制。

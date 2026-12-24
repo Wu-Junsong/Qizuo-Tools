@@ -196,8 +196,8 @@ async function start(): Promise<void> {
   const recordWrite = new RecordWriteService({ logger })
   const recordFrame = new RecordFrameService({ logger })
 
-  // 桌面日历小组件：透明窗钉在桌面图标层之上、普通窗口之下（CALENDAR_* 专用通道）
-  const desktopCalendar = new DesktopCalendarService({ windows, logger })
+  // 日历吸附胶囊：屏幕边缘胶囊 + 点击弹出面板（CALENDAR_* 专用通道）
+  const desktopCalendar = new DesktopCalendarService({ windows })
 
   const capabilities = new CapabilityDispatcher({
     permissions,

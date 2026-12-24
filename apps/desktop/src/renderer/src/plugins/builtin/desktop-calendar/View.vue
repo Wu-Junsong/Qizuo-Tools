@@ -1,9 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { CalendarOutline, ChevronBackOutline, ChevronForwardOutline, NButton, NIcon, NSlider } from '@qizuo/ui'
+import {
+  CalendarOutline,
+  ChevronBackOutline,
+  ChevronForwardOutline,
+  CloseOutline,
+  NButton,
+  NIcon,
+  NSlider
+} from '@qizuo/ui'
 import { useToastStore } from '@/stores/toast'
 import CalendarBoard from './CalendarBoard.vue'
 import {
+  addBacklog,
+  backlog,
+  removeBacklog,
   CHIP_COLORS,
   QUADRANTS,
   buildMonthGrid,
@@ -13,16 +24,17 @@ import {
   schedules,
   selectDate,
   selectedKey,
-  todos
+  todos,
+  type BacklogItem
 } from './calendar-store'
 
 /**
  * 桌面日历 · 主窗口工具页（macOS 日历/提醒事项风格）。
  *
- * 左窄栏：迷你月历（点选日期）+「我的日历」图例与四象限统计 +「桌面挂件」开关卡；
+ * 左窄栏：迷你月历（点选日期）+「我的日历」图例与四象限统计 +「吸附胶囊」开关卡；
  * 右主区：完整四视图日历（复用 CalendarBoard，compact=false 完整态）。
- * 桌面挂件是独立透明窗口（/overlay/desktop-calendar，同一套 CalendarBoard compact 态），
- * 数据同存 localStorage，经 storage 事件实时同步——本页与挂件看到的是同一份数据。
+ * 吸附胶囊是独立透明窗口（/overlay/desktop-calendar，点击弹出 CalendarBoard 完整面板），
+ * 数据同存 localStorage，经 storage 事件实时同步——本页与胶囊面板看到的是同一份数据。
  */
 
 const toast = useToastStore()
@@ -67,6 +79,16 @@ function todosInQuadrant(q: number): number {
   return todos.value.filter((t) => t.quadrant === q).length
 }
 
+/* ------------------------------ 待规划事项（与桌面挂件共用数据） ------------------------------ */
+
+/** 新条目输入框内容 */
+const newBacklog = ref('')
+
+/** 回车添加：成功后清空输入框 */
+function submitBacklog(): void {
+  if (addBacklog(newBacklog.value)) newBacklog.value = ''
+}
+
 /* ------------------------------ 桌面挂件开关卡（左栏） ------------------------------ */
 
 const visible = ref(false)
@@ -109,6 +131,17 @@ async function toggle(): Promise<void> {
 onMounted(() => {
   void refresh()
 })
+
+/* ------------------------------ 待规划事项拖拽到日历 ------------------------------ */
+
+/** 拖起待规划事项：带上 id（drop 端用它找回条目）与纯文本兜底 */
+function onBacklogDragStart(ev: DragEvent, item: BacklogItem): void {
+  if (ev.dataTransfer) {
+    ev.dataTransfer.setData('application/x-qz-backlog', item.id)
+    ev.dataTransfer.setData('text/plain', item.text)
+    ev.dataTransfer.effectAllowed = 'copyMove'
+  }
+}
 </script>
 
 <template>
@@ -169,22 +202,53 @@ onMounted(() => {
           </ul>
         </section>
 
+        <!-- 待规划事项：挂件左栏候选清单，拖拽到挂件日历格转为日程 -->
+        <section class="dcal__backlog">
+          <h3 class="dcal__section-title">
+            待规划事项
+            <span class="dcal__backlog-badge">{{ backlog.length }}</span>
+          </h3>
+          <p class="dcal__backlog-hint">按住拖到右侧日历格上，转为当日日程</p>
+          <ul class="dcal__backlog-list">
+            <li
+              v-for="item in backlog"
+              :key="item.id"
+              class="dcal__backlog-item"
+              draggable="true"
+              @dragstart="onBacklogDragStart($event, item)"
+            >
+              <span class="dcal__backlog-text">{{ item.text }}</span>
+              <button class="dcal__backlog-del" type="button" title="删除" @click="removeBacklog(item.id)">
+                <n-icon :size="11" :component="CloseOutline" />
+              </button>
+            </li>
+            <li v-if="backlog.length === 0" class="dcal__backlog-empty">暂无待规划事项</li>
+          </ul>
+          <input
+            v-model="newBacklog"
+            class="dcal__backlog-input"
+            type="text"
+            placeholder="输入后回车添加"
+            @keydown.enter.prevent="submitBacklog"
+          />
+        </section>
+
         <!-- 桌面挂件开关卡 -->
         <section class="dcal__widget">
           <h3 class="dcal__section-title">
             <n-icon :size="14" :component="CalendarOutline" />
-            桌面挂件
+            吸附胶囊
           </h3>
           <div class="dcal__widget-row">
             <span class="dcal__widget-state" :class="{ 'dcal__widget-state--on': visible }">
               {{ visible ? '正在显示' : '已隐藏' }}
             </span>
             <n-button size="small" type="primary" :loading="busy" @click="toggle">
-              {{ visible ? '在桌面隐藏' : '在桌面显示' }}
+              {{ visible ? '隐藏胶囊' : '显示胶囊' }}
             </n-button>
           </div>
           <div class="dcal__widget-opacity">
-            <span class="dcal__widget-opacity-label">卡片透明度 {{ opacityPercent }}%</span>
+            <span class="dcal__widget-opacity-label">胶囊透明度 {{ opacityPercent }}%</span>
             <n-slider
               v-model:value="opacityPercent"
               :min="10"
@@ -194,8 +258,8 @@ onMounted(() => {
             />
           </div>
           <p class="dcal__widget-hint">
-            挂件钉在桌面图标层之上、所有普通窗口之下，可直接点击互动；按住挂件标题栏可拖动位置，
-            标题栏右侧锁按钮可锁定位置防误拖。
+            胶囊悬浮吸附在屏幕左/上/右边缘（始终在其他窗口之上）：点击弹出完整日历面板（面板透明度固定，保证可读），
+            收起按钮切回胶囊；按住胶囊或面板头部拖动，靠近哪条边就吸附哪条边。
           </p>
         </section>
       </aside>
@@ -225,10 +289,10 @@ onMounted(() => {
   overflow: hidden;
   width: 100%;
   height: 100%;
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: var(--qz-surface);
+  border: 1px solid var(--qz-border);
   border-radius: 16px;
-  box-shadow: 0 1px 24px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--qz-shadow);
   font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;
 }
 
@@ -242,8 +306,8 @@ onMounted(() => {
   width: 232px;
   padding: 14px 12px;
   overflow-y: auto;
-  background: #f7f7f8;
-  border-right: 1px solid rgba(15, 23, 42, 0.08);
+  background: var(--qz-surface-2);
+  border-right: 1px solid var(--qz-border);
 }
 
 .dcal__section-title {
@@ -251,12 +315,19 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   margin: 0 0 8px;
-  color: #1d1d1f;
+  color: var(--qz-text);
   font-size: 12px;
   font-weight: 600;
 }
 
 /* 迷你月历 */
+/* 迷你月历与图例卡：高度固定不参与挤压（左栏空间不够时只让待规划列表内部滚动，
+   否则 flex 列默认 flex-shrink:1 会把迷你月历的行压扁） */
+.dcal__mini,
+.dcal__legend {
+  flex: none;
+}
+
 .dcal__mini-head {
   display: flex;
   align-items: center;
@@ -265,7 +336,7 @@ onMounted(() => {
 }
 
 .dcal__mini-title {
-  color: #1d1d1f;
+  color: var(--qz-text);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -278,7 +349,7 @@ onMounted(() => {
   width: 20px;
   height: 20px;
   padding: 0;
-  color: #6e6e73;
+  color: var(--qz-text-2);
   background: transparent;
   border: none;
   border-radius: 6px;
@@ -286,8 +357,8 @@ onMounted(() => {
 }
 
 .dcal__mini-nav:hover {
-  color: #1d1d1f;
-  background: rgba(15, 23, 42, 0.06);
+  color: var(--qz-text);
+  background: var(--qz-surface-2);
 }
 
 .dcal__mini-week {
@@ -297,7 +368,7 @@ onMounted(() => {
 }
 
 .dcal__mini-week span {
-  color: #a1a1a6;
+  color: var(--qz-text-3);
   font-size: 10px;
   line-height: 16px;
   text-align: center;
@@ -306,13 +377,13 @@ onMounted(() => {
 .dcal__mini-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 1px;
+  gap: 2px;
 }
 
 .dcal__mini-day {
-  height: 22px;
+  height: 24px;
   padding: 0;
-  color: #1d1d1f;
+  color: var(--qz-text);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   background: transparent;
@@ -322,22 +393,22 @@ onMounted(() => {
 }
 
 .dcal__mini-day:hover {
-  background: rgba(10, 132, 255, 0.1);
+  background: var(--qz-primary-weak);
 }
 
 .dcal__mini-day--dim {
-  color: #c7c7cc;
+  color: var(--qz-text-3);
 }
 
 .dcal__mini-day--today {
-  color: #ffffff;
+  color: var(--qz-primary-text);
   font-weight: 700;
-  background: #0a84ff;
+  background: var(--qz-primary);
 }
 
 /* 选中态：与今天同高亮叠加时今天优先（后写的规则胜出） */
 .dcal__mini-day--selected {
-  box-shadow: inset 0 0 0 1.5px #0a84ff;
+  box-shadow: inset 0 0 0 1.5px var(--qz-primary);
 }
 
 .dcal__mini-day--selected.dcal__mini-day--today {
@@ -361,7 +432,7 @@ onMounted(() => {
 }
 
 .dcal__legend-label {
-  color: #6e6e73;
+  color: var(--qz-text-2);
   font-size: 11px;
 }
 
@@ -384,7 +455,7 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #3c3c43;
+  color: var(--qz-text);
   font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -393,20 +464,129 @@ onMounted(() => {
 .dcal__quad-stat-count {
   flex: none;
   min-width: 18px;
-  color: #6e6e73;
+  color: var(--qz-text-2);
   font-size: 10px;
   line-height: 16px;
   text-align: center;
-  background: rgba(120, 120, 128, 0.14);
+  background: var(--qz-surface-3);
   border-radius: 8px;
+}
+
+/* 待规划事项卡（浅色，与左栏卡片一致） */
+.dcal__backlog {
+  padding: 10px;
+  background: var(--qz-surface);
+  border: 1px solid var(--qz-border);
+  border-radius: 12px;
+}
+
+.dcal__backlog-badge {
+  min-width: 18px;
+  margin-left: auto;
+  color: var(--qz-text-2);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  background: var(--qz-surface-3);
+  border-radius: 8px;
+}
+
+.dcal__backlog-hint {
+  margin: 0 0 8px;
+  color: var(--qz-text-3);
+  font-size: 10px;
+}
+
+.dcal__backlog-list {
+  max-height: 140px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dcal__backlog-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  border-radius: 6px;
+  cursor: grab;
+}
+
+.dcal__backlog-item:active {
+  cursor: grabbing;
+}
+
+.dcal__backlog-item:hover {
+  background: var(--qz-surface-2);
+}
+
+.dcal__backlog-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--qz-text);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dcal__backlog-del {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--qz-text-3);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+
+.dcal__backlog-del:hover {
+  color: var(--qz-danger);
+  background: var(--qz-danger-weak);
+}
+
+.dcal__backlog-empty {
+  color: var(--qz-text-3);
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.dcal__backlog-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--qz-text);
+  font-size: 11px;
+  background: var(--qz-surface-2);
+  border: 1px solid var(--qz-border);
+  border-radius: 7px;
+  outline: none;
+}
+
+.dcal__backlog-input:focus {
+  border-color: var(--qz-primary);
+  background: var(--qz-surface);
+}
+
+.dcal__backlog-input::placeholder {
+  color: var(--qz-text-3);
 }
 
 /* 桌面挂件卡 */
 .dcal__widget {
   margin-top: auto;
   padding: 10px;
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: var(--qz-surface);
+  border: 1px solid var(--qz-border);
   border-radius: 12px;
 }
 
@@ -419,12 +599,12 @@ onMounted(() => {
 }
 
 .dcal__widget-state {
-  color: #6e6e73;
+  color: var(--qz-text-2);
   font-size: 11px;
 }
 
 .dcal__widget-state--on {
-  color: #34c759;
+  color: var(--qz-success);
   font-weight: 600;
 }
 
@@ -442,7 +622,7 @@ onMounted(() => {
 
 .dcal__widget-hint {
   margin: 0;
-  color: #a1a1a6;
+  color: var(--qz-text-3);
   font-size: 10px;
   line-height: 1.6;
 }
@@ -455,6 +635,6 @@ onMounted(() => {
   min-height: 0;
   flex-direction: column;
   padding: 14px 16px;
-  background: #ffffff;
+  background: var(--qz-surface);
 }
 </style>

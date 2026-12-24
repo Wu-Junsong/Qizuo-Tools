@@ -1,17 +1,22 @@
 import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  BACKLOG_KEY,
   STORAGE_KEY,
   TODO_KEY,
+  addBacklog,
   addSchedule,
   addTodo,
+  backlog,
   buildMonthGrid,
   buildWeekDays,
   dateKey,
   isoWeek,
+  loadBacklog,
   loadSchedules,
   loadTodos,
   parseKey,
+  removeBacklog,
   removeSchedule,
   schedules,
   startOfWeek,
@@ -223,6 +228,49 @@ describe('待办操作', () => {
     await nextTick() // 持久化由深度 watcher 异步完成
     const stored = JSON.parse(window.localStorage.getItem(TODO_KEY) ?? '[]')
     expect(stored).toHaveLength(1)
+  })
+})
+
+describe('待规划事项', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    backlog.value = []
+  })
+
+  it('addBacklog 空文本拒绝、正常添加并持久化', async () => {
+    expect(addBacklog('   ')).toBeNull()
+    expect(backlog.value).toHaveLength(0)
+    const item = addBacklog('整理相册')
+    expect(item).toMatchObject({ text: '整理相册' })
+    await nextTick() // 持久化由深度 watcher 异步完成
+    const stored = JSON.parse(window.localStorage.getItem(BACKLOG_KEY) ?? '[]')
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.text).toBe('整理相册')
+  })
+
+  it('removeBacklog 删除指定条目', () => {
+    const a = addBacklog('A') ?? { id: '', text: '' }
+    addBacklog('B')
+    removeBacklog(a.id)
+    expect(backlog.value.map((b) => b.text)).toEqual(['B'])
+  })
+
+  it('坏数据逐条丢弃，结构非法/JSON 损坏返回空', () => {
+    window.localStorage.setItem(
+      BACKLOG_KEY,
+      JSON.stringify([{ id: 'ok', text: '有效' }, { text: '缺 id' }, { id: 2, text: 'id 非字符串' }, null, 42])
+    )
+    expect(loadBacklog()).toEqual([{ id: 'ok', text: '有效' }])
+    window.localStorage.setItem(BACKLOG_KEY, '{"bad":1}')
+    expect(loadBacklog()).toEqual([])
+    window.localStorage.setItem(BACKLOG_KEY, '{oops')
+    expect(loadBacklog()).toEqual([])
+  })
+
+  it('收到待规划 storage 事件后重读（模拟挂件窗口写入）', () => {
+    window.localStorage.setItem(BACKLOG_KEY, JSON.stringify([{ id: 'b1', text: '来自挂件的待规划' }]))
+    window.dispatchEvent(new StorageEvent('storage', { key: BACKLOG_KEY, storageArea: window.localStorage }))
+    expect(backlog.value).toEqual([{ id: 'b1', text: '来自挂件的待规划' }])
   })
 })
 

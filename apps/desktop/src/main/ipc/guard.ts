@@ -15,8 +15,9 @@ const OVERLAY_ALLOWED: ReadonlySet<string> = new Set<string>([
   CH.OVERLAY_GET,
   CH.OVERLAY_DONE,
   CH.RECORD_REGION_DONE,
-  // 桌面日历小组件窗口也注册为 kind='overlay'：只放开自身拖拽移动通道
-  CH.CALENDAR_MOVE
+  // 日历胶囊窗口也注册为 kind='overlay'：只放开自身拖拽移动与模式切换通道
+  CH.CALENDAR_MOVE,
+  CH.CALENDAR_MODE
 ])
 
 /** 权限确认窗口允许调用的通道：仅取弹窗内容与提交决策 */

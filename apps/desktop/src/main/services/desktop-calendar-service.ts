@@ -1,103 +1,69 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { app, screen, type BrowserWindow } from 'electron'
-import type { Logger } from '../shared/logger'
+import { screen, type BrowserWindow } from 'electron'
 import type { WindowManager } from '../app/window-manager'
 
-/** 日历卡片尺寸（DIP）与主屏工作区右下角留白 */
-const WIDGET_WIDTH = 420
-const WIDGET_HEIGHT = 620
-const WORKAREA_MARGIN = 24
-/** 校正脚本的临时文件名（写在系统临时目录） */
-const PIN_SCRIPT_NAME = 'qizuo-desktop-calendar-keep.ps1'
+/** 胶囊（收起态）尺寸（DIP）：左/右缘为竖向胶囊，上缘为横向胶囊 */
+const PILL_W = 56
+const PILL_H = 230
+const PILL_TOP_W = 230
+const PILL_TOP_H = 56
+/** 面板（展开态）尺寸（DIP）：给 CalendarBoard 完整态（7 列月历 + 底部编辑栏）足够宽度 */
+const PANEL_W = 720
+const PANEL_H = 640
+
+/** 胶囊收起/展开两种模式 */
+export type CapsuleMode = 'pill' | 'panel'
+/** 吸附边：屏幕工作区左缘 / 上缘 / 右缘 */
+export type CapsuleEdge = 'left' | 'top' | 'right'
+
+/** 模式切换 / 拖动后回传给渲染层的落位信息 */
+export interface CapsulePlacement {
+  mode: CapsuleMode
+  edge: CapsuleEdge
+}
+
+/** 按模式与吸附边取窗口尺寸（上缘胶囊是横向的，尺寸与左右缘竖向胶囊互换） */
+function sizeFor(mode: CapsuleMode, edge: CapsuleEdge): { w: number; h: number } {
+  if (mode === 'panel') return { w: PANEL_W, h: PANEL_H }
+  return edge === 'top' ? { w: PILL_TOP_W, h: PILL_TOP_H } : { w: PILL_W, h: PILL_H }
+}
 
 /**
- * Z 序驻留脚本（零依赖 PowerShell，常驻进程）：
- * 让日历窗口始终紧贴桌面层（Progman）之上——即「所有普通窗口之下、图标之上」。
+ * 吸附胶囊日历服务（桌面挂件方案的替代形态）。
  *
- * 实现结论（踩坑记录）：SetParent 到 Progman/WorkerW + WS_CHILD 化后，
- * 合成 WM_NCHITTEST 返回 HTCLIENT 但真实鼠标点击无响应（Electron 子窗口输入失效），
- * 因此放弃子窗口化，改用顶层窗口 + 周期校正 Z 序：
- * GetWindow(progman, GW_HWNDPREV) = Progman 之上的第一个窗口；
- * 若它不是日历窗口，就 SetWindowPos 插到它之下（= 紧贴 Progman 之上）。
- * 用户点击日历会把它临时提到前台，最多 2 秒后被压回原层级（焦点不受影响，输入正常）。
+ * 桌面挂件（钉在桌面图标层之上、所有普通窗口之下）已被实证否决：Win+D「显示桌面」
+ * 会把桌面视图整体抬到所有窗口之上且不改动窗口任何状态位（ico/vis/cloak 全不变，
+ * 见 docs/踩坑记录.md），应用侧无任何可靠手段保持可见。
  *
- * 退出码：2 窗口句柄失效（窗口已销毁，进程自然退出）；3 找不到 Progman；4 首次校正未达预期。
- * 注意：文件必须带 UTF-8 BOM——PowerShell 5.1 对无 BOM 的 .ps1 按 ANSI 解码，
- * 中文注释会变乱码甚至破坏语法。
- */
-const PIN_SCRIPT = [
-  '# 桌面日历 Z 序驻留：顶层窗口永远紧贴 Progman 之上（所有普通窗口之下、图标之上）',
-  'param([string]$WidgetHwnd)',
-  '',
-  "$ErrorActionPreference = 'SilentlyContinue'",
-  '',
-  'Add-Type -TypeDefinition @"',
-  'using System;',
-  'using System.Runtime.InteropServices;',
-  'public static class QzCalendarKeep {',
-  '    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string win);',
-  '    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);',
-  '    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);',
-  '    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);',
-  '}',
-  '"@',
-  '',
-  '# 1) 校验传入的窗口句柄（十进制字符串）',
-  '$hwnd = [IntPtr]::Zero',
-  'try { $hwnd = [IntPtr][long]$WidgetHwnd } catch { }',
-  'if ($hwnd -eq [IntPtr]::Zero -or -not [QzCalendarKeep]::IsWindow($hwnd)) { exit 2 }',
-  '',
-  '# 2) 桌面层锚点：Progman（未分裂态直接承载图标；分裂态 WorkerW 也在其上，不影响「贴桌底」目标）',
-  // PowerShell 会把 $null 字符串参数按「空字符串」封送（FindWindow 变成匹配空标题），
-  // 必须用 [NullString]::Value 才是真 NULL
-  "$progman = [QzCalendarKeep]::FindWindow('Progman', [NullString]::Value)",
-  'if ($progman -eq [IntPtr]::Zero) { exit 3 }',
-  '',
-  '# SWP_NOSIZE(0x1) | SWP_NOMOVE(0x2) | SWP_NOACTIVATE(0x10) | SWP_SHOWWINDOW(0x40)',
-  '$flags = 0x53',
-  '$first = $true',
-  'while ($true) {',
-  '    if (-not [QzCalendarKeep]::IsWindow($hwnd)) { exit 2 }',
-  '    # GW_HWNDPREV(4)：Z 序中比 Progman 更靠顶的相邻窗口',
-  '    $above = [QzCalendarKeep]::GetWindow($progman, 4)',
-  '    if ($above -ne [IntPtr]::Zero -and $above -ne $hwnd) {',
-  '        # 插到 $above 之下 = 紧贴 Progman 之上；NOACTIVATE 不抢焦点',
-  '        [void][QzCalendarKeep]::SetWindowPos($hwnd, $above, 0, 0, 0, 0, $flags)',
-  '    }',
-  '    if ($first) {',
-  '        $chk = [QzCalendarKeep]::GetWindow($progman, 4)',
-  '        if ($chk -eq $hwnd) { Write-Output "zorder=above-desktop-ok" } else { Write-Output "zorder=unverified"; exit 4 }',
-  '        $first = $false',
-  '    }',
-  '    Start-Sleep -Milliseconds 2000',
-  '}'
-].join('\r\n')
-
-/**
- * 桌面日历服务：透明小组件窗口，层级钉在桌面图标层之上、所有普通窗口之下。
- *
- * 架构（踩坑记录结论）：SetParent 子窗口化方案在 Electron 上真实鼠标输入失效，
- * 因此窗口保持**顶层**（transparent:true，与截图覆盖窗同类，输入实测正常），
- * 由一个常驻 PowerShell 进程每 2 秒把窗口 Z 序校正到「紧贴 Progman 之上」。
- * 用户点击日历会临时提到前台，≤2 秒后自动压回（键盘焦点不受影响）。
+ * 胶囊形态完全避开该问题：窗口是普通 alwaysOnTop 悬浮窗，吸附在屏幕工作区左右缘，
+ * 点击弹出完整日历面板，再点收起为胶囊。拖动沿边缘滑动、跨中线自动换边。
  */
 export class DesktopCalendarService {
   private win: BrowserWindow | null = null
-  /** Z 序驻留进程（窗口销毁时其脚本会自然退出，应用退出时主动 kill） */
-  private keeper: ChildProcess | null = null
+  private mode: CapsuleMode = 'pill'
+  private edge: CapsuleEdge = 'right'
+  /**
+   * 虚拟未吸附位置：累积鼠标原始位移、不被吸附回拉。
+   * 吸附判定与落位都基于它——若用「已吸附的实际位置」做基准，横向位移每帧
+   * 都被吸回边缘归零，永远累积不出跨越屏幕中线的位移（换边拖不动的根因）。
+   * 换边/模式切换后以实际落位重置。
+   */
+  private vPos: { x: number; y: number } = { x: 0, y: 0 }
+  private vPosValid = false
 
   constructor(
     private readonly deps: {
       windows: WindowManager
-      logger: Logger
     }
   ) {}
 
   /** 日历窗口当前是否可见（不存在 / 已销毁按隐藏算） */
   isVisible(): boolean {
     return this.win !== null && !this.win.isDestroyed() && this.win.isVisible()
+  }
+
+  /** 当前落位（模式 + 吸附边），渲染层初始化/热重载时按此恢复布局 */
+  placement(): CapsulePlacement {
+    return { mode: this.mode, edge: this.edge }
   }
 
   /** 显示/隐藏切换：重复调用幂等（已存在窗口复用），返回切换后的可见状态 */
@@ -110,106 +76,138 @@ export class DesktopCalendarService {
     return true
   }
 
-  /** 隐藏日历窗口（驻留进程保留，重新显示自动回到贴桌层级） */
+  /** 隐藏日历窗口（窗口与落位状态保留，重新显示回到原位） */
   hide(): void {
     if (this.win && !this.win.isDestroyed()) this.win.hide()
   }
 
-  /** 应用退出收尾：停掉驻留进程并销毁窗口 */
+  /** 应用退出收尾：销毁窗口 */
   disposeOnQuit(): void {
-    this.keeper?.kill()
-    this.keeper = null
     if (this.win && !this.win.isDestroyed()) this.win.destroy()
     this.win = null
   }
 
+  /**
+   * 按位移增量拖动（仅日历窗口自身的 webContents 可调用）：
+   * 拖动目标位置中心点到左/上/右三个边缘就近吸附——左/右缘胶囊纵向自由滑动
+   * （钳制在工作区内），上缘胶囊横向自由滑动；跨越吸附分界自动换边
+   * （竖向胶囊 ↔ 横向胶囊，窗口尺寸随边切换）。返回落位；非日历窗口调用返回 null。
+   */
+  move(dx: number, dy: number, senderId: number): CapsulePlacement | null {
+    const win = this.ownedWindow(senderId)
+    if (!win) return null
+    const [x = 0, y = 0] = win.getPosition()
+    const [w = 0, h = 0] = win.getSize()
+    if (!this.vPosValid) {
+      this.vPos = { x, y }
+      this.vPosValid = true
+    }
+    // 先按「未钳制目标位置」的中心点就近判断屏幕：中心点一旦越过屏幕分界，
+    // 就近屏幕切换到另一块屏（若先按当前屏幕钳制，位置永远出不了这块屏——跨屏拖不动的根因）
+    const tx = this.vPos.x + dx
+    const ty = this.vPos.y + dy
+    const { workArea } = screen.getDisplayNearestPoint({
+      x: Math.round(tx + w / 2),
+      y: Math.round(ty + h / 2)
+    })
+    // 虚拟位置累积原始位移（不被吸附回拉），钳制在目标屏幕工作区范围内
+    this.vPos.x = Math.min(Math.max(tx, workArea.x), workArea.x + workArea.width - w)
+    this.vPos.y = Math.min(Math.max(ty, workArea.y), workArea.y + workArea.height - h)
+    // 三边就近吸附：虚拟中心点到左/上/右边缘距离取最小
+    const cx = this.vPos.x + w / 2
+    const cy = this.vPos.y + h / 2
+    const dLeft = cx - workArea.x
+    const dRight = workArea.x + workArea.width - cx
+    const dTop = cy - workArea.y
+    const prevEdge = this.edge
+    this.edge = dTop <= dLeft && dTop <= dRight ? 'top' : dLeft <= dRight ? 'left' : 'right'
+    const { w: nw, h: nh } = sizeFor(this.mode, this.edge)
+    let nx: number
+    let ny: number
+    if (this.edge === 'top') {
+      // 上缘：横向贴顶，横向自由滑动（钳制）
+      ny = workArea.y
+      nx = Math.min(Math.max(this.vPos.x, workArea.x), workArea.x + workArea.width - nw)
+    } else {
+      // 左/右缘：横向贴边，纵向自由滑动（钳制）
+      ny = Math.min(Math.max(this.vPos.y, workArea.y), workArea.y + workArea.height - nh)
+      nx = this.edge === 'right' ? workArea.x + workArea.width - nw : workArea.x
+    }
+    win.setBounds({ x: nx, y: ny, width: nw, height: nh })
+    // 换边（尺寸/朝向变化）后以实际落位重置虚拟位置，作为下一次拖动的基准
+    if (prevEdge !== this.edge) {
+      this.vPos = { x: nx, y: ny }
+    }
+    return { mode: this.mode, edge: this.edge }
+  }
+
+  /**
+   * 切换胶囊/面板模式（仅日历窗口自身的 webContents 可调用）：
+   * 改窗口尺寸，吸附边不变，沿边方向以当前窗口中心为锚重新钳制。
+   * 返回落位；调用方不是日历窗口时返回 null。
+   */
+  setMode(mode: CapsuleMode, senderId: number): CapsulePlacement | null {
+    const win = this.ownedWindow(senderId)
+    if (!win) return null
+    this.mode = mode
+    const [w = 0, h = 0] = win.getSize()
+    const [x = 0, y = 0] = win.getPosition()
+    const { workArea } = screen.getDisplayNearestPoint({ x: Math.round(x + w / 2), y: Math.round(y + h / 2) })
+    const { w: nw, h: nh } = sizeFor(mode, this.edge)
+    let nx: number
+    let ny: number
+    if (this.edge === 'top') {
+      // 上缘：纵向贴顶，横向以当前中心为锚钳制
+      ny = workArea.y
+      nx = Math.min(Math.max(Math.round(x + w / 2 - nw / 2), workArea.x), workArea.x + workArea.width - nw)
+    } else {
+      // 左/右缘：横向贴边，纵向以当前中心为锚钳制
+      ny = Math.min(Math.max(Math.round(y + h / 2 - nh / 2), workArea.y), workArea.y + workArea.height - nh)
+      nx = this.edge === 'right' ? workArea.x + workArea.width - nw : workArea.x
+    }
+    win.setBounds({ x: nx, y: ny, width: nw, height: nh })
+    // 模式切换后以实际落位重置虚拟位置
+    this.vPos = { x: nx, y: ny }
+    this.vPosValid = true
+    return { mode: this.mode, edge: this.edge }
+  }
+
+  /** 校验调用方确实是日历窗口自身（窗口只能移动/切换自己） */
+  private ownedWindow(senderId: number): BrowserWindow | null {
+    if (!this.win || this.win.isDestroyed()) return null
+    if (this.win.webContents.id !== senderId) return null
+    return this.win
+  }
+
   private show(): void {
-    // 已有窗口（隐藏态）：重新显示即可，驻留进程会自动校正 Z 序
+    // 已有窗口（隐藏态）：重新显示即可，落位不变
     if (this.win && !this.win.isDestroyed()) {
       this.win.show()
       return
     }
-    // 位置 = 主屏工作区右下角（多显示器只支持主屏）
+    // 首次显示：主屏工作区右缘垂直居中
     const workArea = screen.getPrimaryDisplay().workArea
-    const win = this.deps.windows.createDesktopWidgetWindow(
-      {
-        x: workArea.x + workArea.width - WIDGET_WIDTH - WORKAREA_MARGIN,
-        y: workArea.y + workArea.height - WIDGET_HEIGHT - WORKAREA_MARGIN,
-        width: WIDGET_WIDTH,
-        height: WIDGET_HEIGHT
-      },
+    const bx = workArea.x + workArea.width - PILL_W
+    const by = workArea.y + Math.round((workArea.height - PILL_H) / 2)
+    const win = this.deps.windows.createCapsuleWindow(
+      { x: bx, y: by, width: PILL_W, height: PILL_H },
       '/overlay/desktop-calendar'
     )
     this.win = win
-    // closed 在 destroy() 后异步触发，此刻窗口所有属性（含 webContents）都会抛
+    this.vPos = { x: bx, y: by }
+    this.vPosValid = true
+    // closed 在 destroy() 后异步触发，此刻窗口所有属性都会抛
     // "Object has been destroyed"——只能做引用比对，不能访问窗口成员
     win.on('closed', () => {
-      if (this.win === win) this.win = null
-    })
-    // Win+D「显示桌面」会把顶层窗口一起最小化；桌面挂件应像桌面元素一样保持可见，
-    // 最小化时立即还原（无任务栏图标，不存在用户主动最小化的场景）
-    win.on('minimize', () => {
-      if (!win.isDestroyed()) win.restore()
-    })
-    // 窗口显示后再启动驻留进程（句柄对应的顶层窗口需已存在）
-    win.once('ready-to-show', () => {
-      if (win.isDestroyed()) return
-      win.show()
-      this.keepAboveDesktop(win)
-    })
-  }
-
-  /** 启动 Z 序驻留进程：写脚本到临时目录后 spawn，诊断行进日志，不抛错 */
-  private keepAboveDesktop(win: BrowserWindow): void {
-    try {
-      if (process.platform !== 'win32') {
-        this.deps.logger.warn('calendar-pin-unsupported', '桌面钉扎仅支持 Windows，按普通窗口显示')
-        return
+      if (this.win === win) {
+        this.win = null
+        this.mode = 'pill'
+        this.edge = 'right'
+        this.vPosValid = false
       }
-      const handle = win.getNativeWindowHandle()
-      // x64：低 32 位 + 高 32 位 × 2^32（HWND 实际取值远小于 2^53，Number 精度足够）
-      const hwnd = handle.readUInt32LE(0) + handle.readUInt32LE(4) * 2 ** 32
-      const scriptPath = join(app.getPath('temp'), PIN_SCRIPT_NAME)
-      // 必须 UTF-8 BOM：PowerShell 5.1 对无 BOM 的 .ps1 按 ANSI 解码，中文注释会乱码
-      writeFileSync(scriptPath, `\uFEFF${PIN_SCRIPT}`, 'utf8')
-      const child = spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          scriptPath,
-          '-WidgetHwnd',
-          String(hwnd)
-        ],
-        // windowsHide + -WindowStyle Hidden：控制台程序不闪黑框；stdout 接首次诊断行
-        { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
-      )
-      this.keeper = child
-      let detail = ''
-      child.stdout?.on('data', (chunk: Buffer) => {
-        detail += chunk.toString('utf8')
-      })
-      // close（而非 exit）：保证 stdout 诊断行读完
-      child.on('close', (code) => {
-        if (this.keeper === child) this.keeper = null
-        const verify = detail.trim()
-        if (code === 0 || code === 2) {
-          // 0 = 首次校正通过后由窗口销毁结束（实际不会走到，窗口销毁走 exit 2 自退）
-          this.deps.logger.info('calendar-pinned', { hwnd, verify })
-        } else {
-          // 校正失败不抛错：窗口退化为普通窗口（仍可显示/拖动/点击，只是层级不贴桌面）
-          this.deps.logger.warn('calendar-pin-failed', { code, hwnd, verify })
-        }
-      })
-      child.on('error', (err) => {
-        this.deps.logger.warn('calendar-pin-spawn-failed', err)
-      })
-    } catch (err) {
-      this.deps.logger.warn('calendar-pin-prepare-failed', err)
-    }
+    })
+    win.once('ready-to-show', () => {
+      if (!win.isDestroyed()) win.show()
+    })
   }
 }
