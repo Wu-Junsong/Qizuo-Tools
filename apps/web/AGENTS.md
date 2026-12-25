@@ -8,6 +8,7 @@
 
 ## 约定
 
+- **按钮与操作布局**（本项目仅桌面 Web，移动端拇指热区/FAB 等规则不适用）：主按钮放确认弹窗/表单右侧、次操作在左（与 Ant Design「主在左」相反，勿照抄国内 B 端截图）；按钮贴近其作用对象（接近性）；实心=主、描边=次、文字链接=弱，同屏主按钮唯一；同类操作位置全站一致；删除等破坏性操作与确认拉开间距、红色、二次确认；Tab 焦点顺序左→右上→下且不删焦点环；文字/背景对比度 ≥ 4.5:1，禁用态不只靠灰色。
 - **TypeScript**：入口、组件、配置均为 TS；组件用 `<script setup lang="ts">`，不用 `lang="js"`。
 - **UI 组件**：如需与桌面端视觉一致，优先使用 `@qizuo/ui`（Naive UI 封装），不要直接引入 naive-ui。
 - **类型检查**：`pnpm -F @qizuo/web typecheck` 必须过；`tsconfig.app.json`（渲染层）与 `tsconfig.node.json`（vite.config）分开。

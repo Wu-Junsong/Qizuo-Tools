@@ -10,29 +10,98 @@ import { ref, watch } from 'vue'
 
 /* ------------------------------ 类型 ------------------------------ */
 
+/** 日程附件元数据（文件本体经主进程 IPC 落到附件目录，这里只存名字与大小） */
+export interface AttachmentMeta {
+  name: string
+  size: number
+}
+
 export interface ScheduleItem {
   id: string
   text: string
-  /** 可选时间 "HH:mm"；缺省视为全天（旧数据兼容） */
+  /** 可选开始时间 "HH:mm"；缺省视为全天（旧数据兼容） */
   time?: string
+  /** 可选结束时间 "HH:mm"（周历事件条按此拉长；缺省按 1 小时） */
+  endTime?: string
+  /** 补充说明 */
+  desc?: string
+  /** 重复规则（缺省 = 不重复）；按 master 所在日期向外展开到各天 */
+  repeat?: RepeatKind
+  /** 提前提醒分钟数（0 = 不提前）；缺省 5 */
+  lead?: number
+  /** 重要提醒：开始时弹窗响铃 + 可稍后提醒；普通提醒开始时仅系统通知一次。缺省按重要处理（旧数据兼容） */
+  important?: boolean
+  /** 附件元数据列表 */
+  attachments?: AttachmentMeta[]
+  /** 重复展开出来的条目才有：主条目所在日期键（编辑/删除用它定位主条目） */
+  originKey?: string
+}
+
+/** 重复规则：不重复 / 每天 / 每周 / 每月 / 每年 */
+export type RepeatKind = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+export const REPEAT_OPTIONS: { value: RepeatKind; label: string }[] = [
+  { value: 'none', label: '不重复' },
+  { value: 'daily', label: '每天' },
+  { value: 'weekly', label: '每周' },
+  { value: 'monthly', label: '每月' },
+  { value: 'yearly', label: '每年' }
+]
+
+const REPEAT_KINDS: ReadonlySet<string> = new Set(REPEAT_OPTIONS.map((o) => o.value))
+
+/** 提前提醒默认值（分钟）：与旧行为一致 */
+export const DEFAULT_LEAD = 5
+
+/**
+ * 判断某条 repeat 主条目（主条目日期 masterKey）是否在 key 这一天出现。
+ * - daily：masterKey 之后每天都出现；
+ * - weekly/monthly/yearly：对应 周几 / 几号 / 几月几号 相同且不早于 masterKey；
+ *   当月/当年没有该日（如 1 月 31 日在 2 月）自然跳过；
+ * - none：仅 masterKey 当天。
+ */
+export function repeatMatches(repeat: RepeatKind, masterKey: string, key: string): boolean {
+  if (key < masterKey) return false
+  if (repeat === 'daily') return true
+  if (repeat === 'none') return key === masterKey
+  const m = parseKey(masterKey)
+  const k = parseKey(key)
+  if (repeat === 'weekly') return k.getDay() === m.getDay()
+  if (repeat === 'monthly') return k.getDate() === m.getDate()
+  return k.getMonth() === m.getMonth() && k.getDate() === m.getDate()
+}
+
+/**
+ * 某一天实际展示的日程：当天直存条目 + 所有重复主条目在当天的展开副本。
+ * 展开副本带 originKey（主条目所在日期），编辑/删除据此定位主条目（作用于整个系列）。
+ */
+export function schedulesOn(schedules: ScheduleMap, key: string): ScheduleItem[] {
+  const direct = schedules[key]
+  const out: ScheduleItem[] = direct ? [...direct] : []
+  for (const [masterKey, list] of Object.entries(schedules)) {
+    if (masterKey === key) continue
+    for (const item of list) {
+      if (item.repeat && item.repeat !== 'none' && repeatMatches(item.repeat, masterKey, key)) {
+        out.push({ ...item, originKey: masterKey })
+      }
+    }
+  }
+  return out
 }
 
 /** 日程存储结构：{ 'YYYY-MM-DD': Array<ScheduleItem> } */
 export type ScheduleMap = Record<string, ScheduleItem[]>
 
-/** 四象限编号：0 重要且紧急 / 1 重要不紧急 / 2 紧急不重要 / 3 不紧急不重要 */
-export type QuadrantKey = 0 | 1 | 2 | 3
+export type ViewKey = 'month' | 'week'
 
-/** 看板状态：待办 / 进行中 / 完成 */
-export type BoardStatus = 'todo' | 'doing' | 'done'
-
-export interface TodoItem {
+/** 重要日：生日/纪念日/考试等，月历上以星标条目展示 */
+export interface ImportantDay {
   id: string
   text: string
-  /** 决定四象限归属 */
-  quadrant: QuadrantKey
-  /** 看板列（与 quadrant 联动：紧急象限 ↔ 进行中，非紧急 ↔ 待办，完成时移出紧急象限） */
-  status: BoardStatus
+  /** 日期键 YYYY-MM-DD */
+  dateKey: string
+  /** 计时方式：countup 正数日（已 n 天）/ countdown 倒数日（还有 n 天） */
+  mode: 'countup' | 'countdown'
 }
 
 /** 待规划事项：挂件左栏候选清单，拖拽/点选到日历后转为当日日程 */
@@ -41,14 +110,12 @@ export interface BacklogItem {
   text: string
 }
 
-export type ViewKey = 'month' | 'week' | 'quadrant' | 'board'
-
 /* ------------------------------ 常量 ------------------------------ */
 
-/** 日程存储键：结构 { 'YYYY-MM-DD': Array<{ id, text, time? }> } */
+/** 日程存储键：结构 { 'YYYY-MM-DD': Array<{ id, text, time?, endTime? }> } */
 export const STORAGE_KEY = 'qizuo:desktop-calendar:schedules'
-/** 待办存储键（四象限与看板共用）：结构 Array<{ id, text, quadrant, status }> */
-export const TODO_KEY = 'qizuo:desktop-calendar:todos'
+/** 重要日存储键：结构 Array<{ id, text, dateKey, mode }> */
+export const IMPORTANT_KEY = 'qizuo:desktop-calendar:important'
 /** 待规划事项存储键：结构 Array<{ id, text }> */
 export const BACKLOG_KEY = 'qizuo:desktop-calendar:backlog'
 /** 挂件卡片不透明度存储键（0.1–1 的数字字符串） */
@@ -79,24 +146,7 @@ export function chipColor(i: number): string {
 
 export const VIEWS: { key: ViewKey; label: string }[] = [
   { key: 'month', label: '月历' },
-  { key: 'week', label: '周历' },
-  { key: 'quadrant', label: '四象限' },
-  { key: 'board', label: '看板' }
-]
-
-/** 2×2 四象限布局顺序：左上 0、右上 1、左下 2、右下 3；颜色对应列头 */
-export const QUADRANTS: { key: QuadrantKey; title: string; color: string }[] = [
-  { key: 0, title: '重要且紧急', color: '#ff3b30' },
-  { key: 1, title: '重要不紧急', color: '#ff9f0a' },
-  { key: 2, title: '紧急不重要', color: '#0a84ff' },
-  { key: 3, title: '不紧急不重要', color: '#8e8e93' }
-]
-
-/** 看板列顺序（左 → 右） */
-export const BOARD: { key: BoardStatus; title: string }[] = [
-  { key: 'todo', title: '待办' },
-  { key: 'doing', title: '进行中' },
-  { key: 'done', title: '完成' }
+  { key: 'week', label: '周历' }
 ]
 
 /* ------------------------------ 日期工具（纯函数） ------------------------------ */
@@ -170,7 +220,7 @@ export function buildMonthGrid(year: number, month: number, schedules: ScheduleM
       day: d.getDate(),
       inMonth: d.getMonth() === month,
       isToday: key === todayKey,
-      items: schedules[key] ?? []
+      items: schedulesOn(schedules, key)
     })
   }
   return cells
@@ -195,7 +245,7 @@ export function buildWeekDays(anchorKey: string, schedules: ScheduleMap, todayKe
       day: d.getDate(),
       label: WEEK_LABELS[i] ?? '',
       isToday: key === todayKey,
-      items: schedules[key] ?? []
+      items: schedulesOn(schedules, key)
     }
   })
 }
@@ -220,10 +270,45 @@ export function loadSchedules(): ScheduleMap {
           typeof (entry as { id?: unknown }).id === 'string' &&
           typeof (entry as { text?: unknown }).text === 'string'
         ) {
-          // time 字段缺省或非法 → undefined（全天），不阻断整条读取
+          // time/endTime 字段缺省或非法 → undefined（全天），不阻断整条读取
           const t = (entry as { time?: unknown }).time
           const time = typeof t === 'string' && timeToMinutes(t) !== null ? t : undefined
-          items.push({ id: (entry as { id: string }).id, text: (entry as { text: string }).text, time })
+          const te = (entry as { endTime?: unknown }).endTime
+          const endTime = typeof te === 'string' && timeToMinutes(te) !== null ? te : undefined
+          const id = (entry as { id: string }).id
+          // desc/repeat/lead/important/attachments：非法或缺省容错，不阻断整条读取
+          const dRaw = (entry as { desc?: unknown }).desc
+          const desc = typeof dRaw === 'string' && dRaw.trim() ? dRaw.trim().slice(0, 500) : undefined
+          const rRaw = (entry as { repeat?: unknown }).repeat
+          const repeat =
+            typeof rRaw === 'string' && REPEAT_KINDS.has(rRaw) ? (rRaw as RepeatKind) : undefined
+          const lRaw = (entry as { lead?: unknown }).lead
+          const lead =
+            typeof lRaw === 'number' && Number.isInteger(lRaw) && lRaw >= 0 && lRaw <= 1440 ? lRaw : undefined
+          const iRaw = (entry as { important?: unknown }).important
+          const important = typeof iRaw === 'boolean' ? iRaw : undefined
+          const aRaw = (entry as { attachments?: unknown }).attachments
+          const attachments: AttachmentMeta[] | undefined = Array.isArray(aRaw)
+            ? aRaw.flatMap((a) =>
+                a &&
+                typeof a === 'object' &&
+                typeof (a as { name?: unknown }).name === 'string' &&
+                typeof (a as { size?: unknown }).size === 'number'
+                  ? [{ name: (a as { name: string }).name, size: (a as { size: number }).size }]
+                  : []
+              )
+            : undefined
+          items.push({
+            id,
+            text: (entry as { text: string }).text,
+            time,
+            endTime,
+            ...(desc ? { desc } : {}),
+            ...(repeat ? { repeat } : {}),
+            ...(lead !== undefined ? { lead } : {}),
+            ...(important !== undefined ? { important } : {}),
+            ...(attachments && attachments.length > 0 ? { attachments } : {})
+          })
         }
       }
       map[key] = items
@@ -235,30 +320,30 @@ export function loadSchedules(): ScheduleMap {
   }
 }
 
-function isBoardStatus(v: unknown): v is BoardStatus {
-  return v === 'todo' || v === 'doing' || v === 'done'
-}
+/* ------------------------------ 重要日 / 待规划事项读取 ------------------------------ */
 
-function isQuadrant(v: unknown): v is QuadrantKey {
-  return v === 0 || v === 1 || v === 2 || v === 3
-}
-
-/** 读待办：逐条校验 quadrant/status，坏数据丢弃 */
-export function loadTodos(): TodoItem[] {
+/** 读重要日：逐条校验 id/text/dateKey/mode，坏数据丢弃 */
+export function loadImportantDays(): ImportantDay[] {
   try {
-    const raw = window.localStorage.getItem(TODO_KEY)
+    const raw = window.localStorage.getItem(IMPORTANT_KEY)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    const items: TodoItem[] = []
+    const items: ImportantDay[] = []
     for (const entry of parsed) {
       if (!entry || typeof entry !== 'object') continue
-      const q = (entry as { quadrant?: unknown }).quadrant
-      const s = (entry as { status?: unknown }).status
-      const text = (entry as { text?: unknown }).text
       const id = (entry as { id?: unknown }).id
-      if (typeof id === 'string' && typeof text === 'string' && isQuadrant(q) && isBoardStatus(s)) {
-        items.push({ id, text, quadrant: q, status: s })
+      const text = (entry as { text?: unknown }).text
+      const dateKeyRaw = (entry as { dateKey?: unknown }).dateKey
+      const mode = (entry as { mode?: unknown }).mode
+      if (
+        typeof id === 'string' &&
+        typeof text === 'string' &&
+        typeof dateKeyRaw === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(dateKeyRaw) &&
+        (mode === 'countup' || mode === 'countdown')
+      ) {
+        items.push({ id, text, dateKey: dateKeyRaw, mode })
       }
     }
     return items
@@ -352,8 +437,8 @@ watch(widgetLocked, (value) => {
 
 /** 日程（月历/周历共用），模块级单例：同窗口内多个组件共享同一份数据 */
 export const schedules = ref<ScheduleMap>(loadSchedules())
-/** 待办（四象限/看板共用同一集合） */
-export const todos = ref<TodoItem[]>(loadTodos())
+/** 重要日（生日/纪念日等，月历星标展示） */
+export const importantDays = ref<ImportantDay[]>(loadImportantDays())
 /** 待规划事项（挂件左栏候选清单，插件页同步展示） */
 export const backlog = ref<BacklogItem[]>(loadBacklog())
 
@@ -363,7 +448,7 @@ export const backlog = ref<BacklogItem[]>(loadBacklog())
  * 避免两个窗口互相触发、无限乒乓。
  */
 let lastSchedules = JSON.stringify(schedules.value)
-let lastTodos = JSON.stringify(todos.value)
+let lastImportant = JSON.stringify(importantDays.value)
 let lastBacklog = JSON.stringify(backlog.value)
 
 watch(
@@ -382,13 +467,13 @@ watch(
 )
 
 watch(
-  todos,
+  importantDays,
   (value) => {
     const raw = JSON.stringify(value)
-    if (raw === lastTodos) return
-    lastTodos = raw
+    if (raw === lastImportant) return
+    lastImportant = raw
     try {
-      window.localStorage.setItem(TODO_KEY, raw)
+      window.localStorage.setItem(IMPORTANT_KEY, raw)
     } catch {
       // 本地存储不可用时静默：当次会话仍可使用
     }
@@ -422,9 +507,9 @@ function onStorage(ev: StorageEvent): void {
     schedules.value = loadSchedules()
     lastSchedules = JSON.stringify(schedules.value)
   }
-  if (ev.key === null || ev.key === TODO_KEY) {
-    todos.value = loadTodos()
-    lastTodos = JSON.stringify(todos.value)
+  if (ev.key === null || ev.key === IMPORTANT_KEY) {
+    importantDays.value = loadImportantDays()
+    lastImportant = JSON.stringify(importantDays.value)
   }
   if (ev.key === null || ev.key === BACKLOG_KEY) {
     backlog.value = loadBacklog()
@@ -438,6 +523,10 @@ function onStorage(ev: StorageEvent): void {
     widgetLocked.value = loadLocked()
     lastLocked = widgetLocked.value ? '1' : '0'
   }
+  if (ev.key === null || ev.key === NOTIFIED_KEY) {
+    // 并集合并：对面窗口刚打的提醒标记不覆盖本窗口已打的
+    for (const sig of loadNotified()) notified.add(sig)
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -446,23 +535,82 @@ if (typeof window !== 'undefined') {
 
 /* ------------------------------ 数据操作 ------------------------------ */
 
-/** 添加日程；文本为空返回 null */
-export function addSchedule(key: string, text: string, time?: string): ScheduleItem | null {
+/** 日程扩展字段（说明 / 重复 / 提醒 / 附件），addSchedule / updateSchedule 共用 */
+export interface ScheduleExtra {
+  desc?: string
+  repeat?: RepeatKind
+  lead?: number
+  important?: boolean
+  attachments?: AttachmentMeta[]
+}
+
+/** 添加日程；文本为空返回 null（endTime 仅非全天日程有意义） */
+export function addSchedule(
+  key: string,
+  text: string,
+  time?: string,
+  endTime?: string,
+  extra?: ScheduleExtra
+): ScheduleItem | null {
   const t = text.trim()
   if (!t) return null
-  const item: ScheduleItem = { id: genId(), text: t, ...(time ? { time } : {}) }
+  const item: ScheduleItem = {
+    id: genId(),
+    text: t,
+    ...(time ? { time } : {}),
+    ...(time && endTime ? { endTime } : {}),
+    ...(extra?.desc ? { desc: extra.desc.trim().slice(0, 500) } : {}),
+    ...(extra?.repeat && extra.repeat !== 'none' ? { repeat: extra.repeat } : {}),
+    ...(extra?.lead !== undefined ? { lead: extra.lead } : {}),
+    ...(extra?.important !== undefined ? { important: extra.important } : {}),
+    ...(extra?.attachments && extra.attachments.length > 0 ? { attachments: extra.attachments } : {})
+  }
   const list = schedules.value[key] ?? []
   schedules.value[key] = [...list, item]
   return item
 }
 
-/** 修改日程（文本与时间；time 传 undefined 表示改回全天） */
-export function updateSchedule(key: string, id: string, text: string, time?: string): void {
+/** 修改日程（文本、起止时间与扩展字段；time 传 undefined 表示改回全天，扩展字段整体替换） */
+export function updateSchedule(
+  key: string,
+  id: string,
+  text: string,
+  time?: string,
+  endTime?: string,
+  extra?: ScheduleExtra
+): void {
   const list = schedules.value[key]
   if (!list) return
   const t = text.trim()
   schedules.value[key] = list.map((item) =>
-    item.id === id ? { ...item, text: t || item.text, ...(time ? { time } : { time: undefined }) } : item
+    item.id === id
+      ? {
+          ...item,
+          text: t || item.text,
+          ...(time ? { time } : { time: undefined }),
+          ...(time && endTime ? { endTime } : { endTime: undefined }),
+          desc: extra?.desc?.trim() ? extra.desc.trim().slice(0, 500) : undefined,
+          repeat: extra?.repeat && extra.repeat !== 'none' ? extra.repeat : undefined,
+          lead: extra?.lead,
+          important: extra?.important,
+          attachments: extra?.attachments && extra.attachments.length > 0 ? extra.attachments : undefined
+        }
+      : item
+  )
+}
+
+/** 只更新附件元数据（保存附件文件成功后回写） */
+export function setScheduleAttachments(
+  key: string,
+  id: string,
+  attachments: AttachmentMeta[]
+): void {
+  const list = schedules.value[key]
+  if (!list) return
+  schedules.value[key] = list.map((item) =>
+    item.id === id
+      ? { ...item, attachments: attachments.length > 0 ? attachments : undefined }
+      : item
   )
 }
 
@@ -475,69 +623,18 @@ export function removeSchedule(key: string, id: string): void {
   else schedules.value[key] = next
 }
 
-/** 添加待办（新待办看板默认落在指定列，四象限归属由 quadrant 决定） */
-export function addTodo(text: string, quadrant: QuadrantKey, status: BoardStatus): TodoItem | null {
+/** 添加重要日；文本或日期非法返回 null */
+export function addImportantDay(text: string, dateKey: string, mode: ImportantDay['mode']): ImportantDay | null {
   const t = text.trim()
-  if (!t) return null
-  const item: TodoItem = { id: genId(), text: t, quadrant, status }
-  todos.value = [...todos.value, item]
+  if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null
+  const item: ImportantDay = { id: genId(), text: t, dateKey, mode }
+  importantDays.value = [...importantDays.value, item]
   return item
 }
 
-/** 修改待办文本 */
-export function updateTodo(id: string, text: string): void {
-  const t = text.trim()
-  if (!t) return
-  todos.value = todos.value.map((item) => (item.id === id ? { ...item, text: t } : item))
-}
-
-export function removeTodo(id: string): void {
-  todos.value = todos.value.filter((t) => t.id !== id)
-}
-
-export function setTodoQuadrant(id: string, quadrant: QuadrantKey): void {
-  // 联动：象限变化同时落对应看板列（紧急 → 进行中，非紧急 → 待办）
-  const status = statusForQuadrant(quadrant)
-  todos.value = todos.value.map((t) => (t.id === id ? { ...t, quadrant, status } : t))
-}
-
-export function setTodoStatus(id: string, status: BoardStatus): void {
-  todos.value = todos.value.map((t) => {
-    if (t.id !== id) return t
-    // 联动：推到「完成」时移出紧急象限（紧急象限 0/2 → 对应非紧急象限 1/3，保留重要性维度）
-    if (status === 'done' && (t.quadrant === 0 || t.quadrant === 2)) {
-      return { ...t, status, quadrant: t.quadrant === 0 ? 1 : 3 }
-    }
-    return { ...t, status }
-  })
-}
-
-/**
- * 象限 → 看板状态联动映射：紧急象限（0 重要且紧急 / 2 紧急不重要）的事正在做 →「进行中」；
- * 非紧急象限（1 / 3）的事在计划里 →「待办」。
- */
-export function statusForQuadrant(q: QuadrantKey): BoardStatus {
-  return q === 0 || q === 2 ? 'doing' : 'todo'
-}
-
-const QUADRANT_CYCLE: QuadrantKey[] = [0, 1, 2, 3]
-
-/** 四象限视图：按「重要且紧急 → 重要不紧急 → 紧急不重要 → 不紧急不重要」循环换象限 */
-export function cycleTodoQuadrant(id: string): void {
-  const item = todos.value.find((t) => t.id === id)
-  if (!item) return
-  const q = QUADRANT_CYCLE[(item.quadrant + 1) % 4] ?? item.quadrant
-  if (q === undefined || q === item.quadrant) return
-  setTodoQuadrant(id, q)
-}
-
-/** 看板视图：← → 在相邻列间移动（首列 ← / 末列 → 无效果） */
-export function moveTodoBoard(id: string, dir: 1 | -1): void {
-  const item = todos.value.find((t) => t.id === id)
-  if (!item) return
-  const idx = BOARD.findIndex((b) => b.key === item.status)
-  const next = Math.min(Math.max(idx + dir, 0), BOARD.length - 1)
-  setTodoStatus(id, BOARD[next]?.key ?? item.status)
+/** 删除重要日 */
+export function removeImportantDay(id: string): void {
+  importantDays.value = importantDays.value.filter((d) => d.id !== id)
 }
 
 /** 添加待规划事项；文本为空返回 null */
@@ -552,6 +649,90 @@ export function addBacklog(text: string): BacklogItem | null {
 /** 删除待规划事项 */
 export function removeBacklog(id: string): void {
   backlog.value = backlog.value.filter((item) => item.id !== id)
+}
+
+/* ------------------------------ 临近日程提醒 ------------------------------ */
+
+/** 已提醒标记存储键：string[]（元素 `dateKey|id|stage`），胶囊/插件页跨窗口去重 */
+export const NOTIFIED_KEY = 'qizuo:desktop-calendar:notified'
+
+export interface UpcomingEvent {
+  dateKey: string
+  item: ScheduleItem
+  /** 开始时刻 */
+  at: Date
+  /** 距开始的分钟数（≥0） */
+  minutesUntil: number
+}
+
+/**
+ * 找出 withinMinutes 分钟内即将开始的最近一条日程；全天日程（无时间字段）不提醒。
+ * 重复日程按 master 展开到今天（在窗口内的出现）参与判定，出现日期作为 dateKey 返回，
+ * 保证每次出现各自提醒一次；leadOf 可按条目给出各自的提前提醒上限（分钟）。
+ */
+export function findUpcoming(
+  schedules: ScheduleMap,
+  withinMinutes: number,
+  now: Date = new Date(),
+  leadOf?: (item: ScheduleItem) => number
+): UpcomingEvent | null {
+  const today = dateKey(now)
+  let best: UpcomingEvent | null = null
+  for (const [key, list] of Object.entries(schedules)) {
+    for (const item of list) {
+      const mins = timeToMinutes(item.time)
+      if (mins === null) continue
+      // 重复日程：主条目必须在今天之前（或就是今天），且今天命中重复规则
+      let occurKey = key
+      if (item.repeat && item.repeat !== 'none') {
+        if (key > today) continue
+        if (!repeatMatches(item.repeat, key, today)) continue
+        occurKey = today
+      }
+      const d = parseKey(occurKey)
+      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(mins / 60), mins % 60)
+      const diff = (at.getTime() - now.getTime()) / 60_000
+      if (diff < 0 || diff > withinMinutes) continue
+      if (leadOf && diff > leadOf(item)) continue
+      if (!best || at < best.at) best = { dateKey: occurKey, item, at, minutesUntil: diff }
+    }
+  }
+  return best
+}
+
+function loadNotified(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(NOTIFIED_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+const notified = loadNotified()
+
+function persistNotified(): void {
+  try {
+    // 清理两天前的旧标记，防止无限增长（YYYY-MM-DD 字典序即时间序）
+    const cutoff = dateKey(new Date(Date.now() - 2 * 86_400_000))
+    for (const sig of notified) {
+      if ((sig.split('|')[0] ?? '') < cutoff) notified.delete(sig)
+    }
+    window.localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...notified]))
+  } catch {
+    // 存储不可用静默：本会话仍不会重复提醒
+  }
+}
+
+/** 某条日程的某个提醒阶段（'soon' 提前 / 'now' 开始）是否已提醒过 */
+export function isNotified(dateKey: string, id: string, stage: string): boolean {
+  return notified.has(`${dateKey}|${id}|${stage}`)
+}
+
+export function markNotified(dateKey: string, id: string, stage: string): void {
+  notified.add(`${dateKey}|${id}|${stage}`)
+  persistNotified()
 }
 
 /* ------------------------------ 视图导航状态（UI 共享） ------------------------------ */
@@ -617,12 +798,8 @@ function shiftSelected(days: number): void {
 /** 顶栏标题随视图切换（月历=年月，周历=周区间） */
 export function viewHeadTitle(): string {
   if (view.value === 'month') return `${viewYear.value} 年 ${viewMonth.value + 1} 月`
-  if (view.value === 'week') {
-    const start = startOfWeek(parseKey(selectedKey.value))
-    const end = new Date(start)
-    end.setDate(end.getDate() + 6)
-    return `第 ${isoWeek(parseKey(selectedKey.value))} 周 · ${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`
-  }
-  if (view.value === 'quadrant') return '四象限待办'
-  return '待办看板'
+  const start = startOfWeek(parseKey(selectedKey.value))
+  const end = new Date(start)
+  end.setDate(end.getDate() + 6)
+  return `第 ${isoWeek(parseKey(selectedKey.value))} 周 · ${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`
 }

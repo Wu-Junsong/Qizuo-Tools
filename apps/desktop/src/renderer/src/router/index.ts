@@ -26,6 +26,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/overlay/record-region', name: 'overlay-record-region', component: () => import('@/overlays/RecordRegionOverlay.vue') },
   // 桌面日历小组件窗口（路由必须以 /overlay/ 开头：App.vue 靠 '#/overlay/' hash 判断窗口形态）
   { path: '/overlay/desktop-calendar', name: 'overlay-desktop-calendar', component: () => import('@/overlays/DesktopCalendar.vue') },
+  // 日程到点桌面提醒弹窗（独立置顶小窗口，主进程经 CALENDAR_REMINDER_SHOW 弹出）
+  { path: '/overlay/calendar-reminder', name: 'overlay-calendar-reminder', component: () => import('@/overlays/CalendarReminder.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

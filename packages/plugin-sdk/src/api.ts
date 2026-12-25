@@ -78,6 +78,22 @@ export interface RecordFileItem {
   mtimeMs: number
 }
 
+/** 日程到点桌面提醒弹窗载荷（渲染层响铃时经 SHOW 传给主进程缓存） */
+export interface CalendarReminderPayload {
+  /** 出现日期键 YYYY-MM-DD（重复日程为今天） */
+  dateKey: string
+  /** 日程 id */
+  id: string
+  /** 标题文本 */
+  text: string
+  /** 开始时间 "HH:mm"（全天日程不会响铃，必有） */
+  time: string
+  /** 结束时间 "HH:mm"（缺省按 1 小时） */
+  endTime?: string
+  /** 补充说明 */
+  desc?: string
+}
+
 /** preload 通过 contextBridge 暴露到 window.qizuo 的唯一受控 API（不含 ipcRenderer）。 */
 export interface QizuoApi {
   readonly sdkVersion: string
@@ -187,6 +203,24 @@ export interface QizuoApi {
     mode(
       mode: 'pill' | 'panel'
     ): Promise<IpcResult<{ mode: 'pill' | 'panel'; edge: 'left' | 'top' | 'right' } | null>>
+    /** 桌面日历附件：日程附件文件经主进程落到附件目录（渲染层无直接写盘能力） */
+    readonly attachment: {
+      /** 保存附件：写入 attachments/<itemId>/<name>，返回实际附件基目录（安装目录不可写时回退 userData） */
+      save(itemId: string, name: string, data: Uint8Array): Promise<IpcResult<{ dir: string }>>
+      /** 用系统默认程序打开附件 */
+      open(itemId: string, name: string): Promise<IpcResult<boolean>>
+      /** 删除附件文件（best-effort） */
+      remove(itemId: string, name: string): Promise<IpcResult<boolean>>
+    }
+    /** 日程到点桌面提醒弹窗（独立置顶小窗口，非软件内弹窗） */
+    readonly reminder: {
+      /** 弹出桌面提醒窗（已有弹窗则更新内容）；跨窗口去重由渲染层 snooze 占位负责 */
+      show(payload: CalendarReminderPayload): Promise<IpcResult<boolean>>
+      /** 提醒弹窗窗口自身拉取当前提醒内容（主进程缓存最近一次 SHOW 的载荷） */
+      get(): Promise<IpcResult<CalendarReminderPayload | null>>
+      /** 提醒弹窗窗口自身关闭（仅弹窗窗口可调） */
+      close(): Promise<IpcResult<boolean>>
+    }
   }
   /** MCP：宿主服务状态、外部 MCP server 管理、已注册工具清单 */
   readonly mcp: {

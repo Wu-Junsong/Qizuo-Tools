@@ -2,7 +2,18 @@
 import { computed, onMounted, ref } from 'vue'
 import { NButton, NIcon, CalendarOutline, ChevronBackOutline, ChevronForwardOutline } from '@qizuo/ui'
 import CalendarBoard from '@/plugins/builtin/desktop-calendar/CalendarBoard.vue'
-import { cardOpacity } from '@/plugins/builtin/desktop-calendar/calendar-store'
+import {
+  cardOpacity,
+  findUpcoming,
+  schedules,
+  type UpcomingEvent
+} from '@/plugins/builtin/desktop-calendar/calendar-store'
+import {
+  activeTip,
+  findActiveEvent,
+  useScheduleReminder,
+  type ActiveReminder
+} from '@/plugins/builtin/desktop-calendar/reminder'
 import { isUiDark } from '@/composables/useTheme'
 import { lunarText } from '@shared/toolkit/lunar'
 import { WEEK_LABELS } from '@/plugins/builtin/desktop-calendar/calendar-store'
@@ -96,6 +107,30 @@ function onDragDown(ev: MouseEvent, clickable: boolean): void {
   window.addEventListener('mouseup', up)
 }
 
+/* ------------------------------ 临近日程提醒 ------------------------------ */
+
+// 启动提醒轮询（系统通知 + 到点弹桌面级提醒窗；与插件页共用去重标记）
+useScheduleReminder()
+
+/** 30s 时钟：驱动「临近日程」检测刷新 */
+const nowTick = ref(Date.now())
+window.setInterval(() => {
+  nowTick.value = Date.now()
+}, 30_000)
+
+/** 临近日程（开始前 60 分钟）或进行中的日程：触发胶囊红点脉冲；null = 无 */
+const nextEvent = computed(() => {
+  const now = new Date(nowTick.value)
+  return findUpcoming(schedules.value, 60, now) ?? findActiveEvent(now)
+})
+const nextEventTitle = computed(() => {
+  const ev = nextEvent.value
+  if (!ev) return ''
+  if ('endMinutes' in ev) return activeTip(ev as ActiveReminder)
+  const mins = Math.max(1, Math.round((ev as UpcomingEvent).minutesUntil))
+  return `${ev.item.time ?? ''} ${ev.item.text} · ${mins} 分钟后开始`
+})
+
 /* ------------------------------ 胶囊内容 ------------------------------ */
 
 const now = new Date()
@@ -123,6 +158,7 @@ const pillAlpha = computed(() => String(cardOpacity.value))
       title="点击展开日历，按住拖动"
       @mousedown="onDragDown($event, true)"
     >
+      <span v-if="nextEvent" class="cap__pill-alert-dot" :title="nextEventTitle" />
       <span class="cap__pill-month">{{ monthLabel }}</span>
       <span class="cap__pill-day">{{ dayNum }}</span>
       <span class="cap__pill-week">{{ weekLabel }}</span>
@@ -241,6 +277,7 @@ body,
 /* ------------------------------ 胶囊 ------------------------------ */
 
 .cap__pill {
+  position: relative;
   align-items: center;
   justify-content: center;
   gap: 3px;
@@ -279,6 +316,35 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .cap--dark .cap__pill::before {
+    animation: none;
+  }
+}
+
+/* 临近日程提醒态：右上角红点脉冲（无呼吸灯内环；红点规则在 .cap__pill > * 之后，absolute 不被覆盖） */
+.cap__pill-alert-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  background: #ff453a;
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(255, 69, 58, 0.75);
+  animation: cap-alert-dot 1.3s ease-in-out infinite;
+}
+@keyframes cap-alert-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(0.72);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap__pill-alert-dot {
     animation: none;
   }
 }

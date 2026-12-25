@@ -11,12 +11,12 @@ import {
 } from '@qizuo/ui'
 import { useToastStore } from '@/stores/toast'
 import CalendarBoard from './CalendarBoard.vue'
+import { useScheduleReminder } from './reminder'
 import {
   addBacklog,
   backlog,
   removeBacklog,
   CHIP_COLORS,
-  QUADRANTS,
   buildMonthGrid,
   cardOpacity,
   dateKey,
@@ -24,7 +24,6 @@ import {
   schedules,
   selectDate,
   selectedKey,
-  todos,
   type BacklogItem
 } from './calendar-store'
 
@@ -73,11 +72,7 @@ watch(selectedKey, (key) => {
   miniMonth.value = d.getMonth()
 })
 
-/* ------------------------------ 我的日历（图例 + 四象限统计） ------------------------------ */
-
-function todosInQuadrant(q: number): number {
-  return todos.value.filter((t) => t.quadrant === q).length
-}
+/* ------------------------------ 我的日历（日程配色图例） ------------------------------ */
 
 /* ------------------------------ 待规划事项（与桌面挂件共用数据） ------------------------------ */
 
@@ -130,6 +125,8 @@ async function toggle(): Promise<void> {
 
 onMounted(() => {
   void refresh()
+  // 临近日程系统提醒（胶囊窗口也跑一份，localStorage 标记去重不会重复弹）
+  useScheduleReminder()
 })
 
 /* ------------------------------ 待规划事项拖拽到日历 ------------------------------ */
@@ -181,7 +178,7 @@ function onBacklogDragStart(ev: DragEvent, item: BacklogItem): void {
           </div>
         </section>
 
-        <!-- 我的日历：日程配色图例 + 四象限统计 -->
+        <!-- 我的日历：日程配色图例 -->
         <section class="dcal__legend">
           <h3 class="dcal__section-title">我的日历</h3>
           <div class="dcal__legend-row" title="日程条按此顺序循环着色">
@@ -193,13 +190,6 @@ function onBacklogDragStart(ev: DragEvent, item: BacklogItem): void {
             />
             <span class="dcal__legend-label">日程配色</span>
           </div>
-          <ul class="dcal__quad-stats">
-            <li v-for="q in QUADRANTS" :key="q.key" class="dcal__quad-stat">
-              <span class="dcal__legend-dot" :style="{ background: q.color }" />
-              <span class="dcal__quad-stat-title">{{ q.title }}</span>
-              <span class="dcal__quad-stat-count">{{ todosInQuadrant(q.key) }}</span>
-            </li>
-          </ul>
         </section>
 
         <!-- 待规划事项：挂件左栏候选清单，拖拽到挂件日历格转为日程 -->
@@ -434,42 +424,6 @@ function onBacklogDragStart(ev: DragEvent, item: BacklogItem): void {
 .dcal__legend-label {
   color: var(--qz-text-2);
   font-size: 11px;
-}
-
-.dcal__quad-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dcal__quad-stat {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dcal__quad-stat-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--qz-text);
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.dcal__quad-stat-count {
-  flex: none;
-  min-width: 18px;
-  color: var(--qz-text-2);
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-  background: var(--qz-surface-3);
-  border-radius: 8px;
 }
 
 /* 待规划事项卡（浅色，与左栏卡片一致） */

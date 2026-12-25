@@ -105,7 +105,19 @@ export const CH = {
   /** 日历窗口按位移增量移动自身（透明窗体拖拽失效，走 PermissionDialog 同款手动模式） */
   CALENDAR_MOVE: 'qizuo:calendar:move',
   /** 日历窗口切换胶囊/面板模式（主进程调整窗口尺寸并按边缘吸附定位） */
-  CALENDAR_MODE: 'qizuo:calendar:mode'
+  CALENDAR_MODE: 'qizuo:calendar:mode',
+
+  // 日程附件（渲染层不能直接写盘，经主进程落到附件目录；仅日历相关窗口可调）：
+  // 附件按日程 id 分文件夹存储 attachments/<itemId>/<name>，安装目录不可写时回退 userData
+  CALENDAR_ATTACHMENT_SAVE: 'qizuo:calendar:attachment:save',
+  CALENDAR_ATTACHMENT_OPEN: 'qizuo:calendar:attachment:open',
+  CALENDAR_ATTACHMENT_DELETE: 'qizuo:calendar:attachment:delete',
+
+  // 日程到点桌面提醒弹窗（独立置顶小窗口，非软件内弹窗）：
+  // SHOW 由检测到响铃的渲染层窗口调用；GET / CLOSE 仅提醒弹窗窗口自身可调
+  CALENDAR_REMINDER_SHOW: 'qizuo:calendar:reminder:show',
+  CALENDAR_REMINDER_GET: 'qizuo:calendar:reminder:get',
+  CALENDAR_REMINDER_CLOSE: 'qizuo:calendar:reminder:close'
 } as const
 
 export type Channel = (typeof CH)[keyof typeof CH]
@@ -132,6 +144,12 @@ export const STANDALONE_ALLOWED: ReadonlySet<string> = new Set<string>([
   CH.USAGE_ROLLBACK,
   CH.USAGE_TOGGLE_FAVORITE,
   CH.PERM_LIST,
+  // 桌面日历：日程附件读写（主窗口与独立工具窗口的插件 View 都可调）
+  CH.CALENDAR_ATTACHMENT_SAVE,
+  CH.CALENDAR_ATTACHMENT_OPEN,
+  CH.CALENDAR_ATTACHMENT_DELETE,
+  // 桌面日历：到点桌面提醒弹窗（检测响铃的渲染层窗口都可触发）
+  CH.CALENDAR_REMINDER_SHOW,
   // 屏幕录制：主窗口与独立工具窗口（内置插件 View 所在渲染层）都可调
   CH.RECORD_GET_SOURCES,
   CH.RECORD_START,

@@ -1,4 +1,5 @@
 import { screen, type BrowserWindow } from 'electron'
+import type { CalendarReminderPayload } from '@qizuo/plugin-sdk'
 import type { WindowManager } from '../app/window-manager'
 
 /** 胶囊（收起态）尺寸（DIP）：左/右缘为竖向胶囊，上缘为横向胶囊 */
@@ -85,6 +86,8 @@ export class DesktopCalendarService {
   disposeOnQuit(): void {
     if (this.win && !this.win.isDestroyed()) this.win.destroy()
     this.win = null
+    if (this.reminderWin && !this.reminderWin.isDestroyed()) this.reminderWin.destroy()
+    this.reminderWin = null
   }
 
   /**
@@ -209,5 +212,58 @@ export class DesktopCalendarService {
     win.once('ready-to-show', () => {
       if (!win.isDestroyed()) win.show()
     })
+  }
+
+  /* --------------------------- 日程到点桌面提醒弹窗 --------------------------- */
+
+  private reminderWin: BrowserWindow | null = null
+  private reminderPayload: CalendarReminderPayload | null = null
+
+  /**
+   * 弹出桌面级提醒窗（独立置顶小窗口，屏幕右下角）。
+   * 已在显示时只更新缓存的载荷并重载页面（页面挂载后经 GET 拉取），不重复开窗。
+   */
+  showReminder(payload: CalendarReminderPayload): boolean {
+    this.reminderPayload = payload
+    if (this.reminderWin && !this.reminderWin.isDestroyed()) {
+      this.reminderWin.webContents.reload()
+      return true
+    }
+    const w = 420
+    const h = 280
+    // 弹在用户当前所在屏幕的工作区右下角（不抢全屏焦点，alwaysOnTop 保证可见）
+    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const win = this.deps.windows.createOverlayWindow(
+      {
+        x: workArea.x + workArea.width - w - 16,
+        y: workArea.y + workArea.height - h - 16,
+        width: w,
+        height: h
+      },
+      '/overlay/calendar-reminder'
+    )
+    this.reminderWin = win
+    win.on('closed', () => {
+      if (this.reminderWin === win) this.reminderWin = null
+    })
+    win.once('ready-to-show', () => {
+      if (!win.isDestroyed()) win.show()
+    })
+    return true
+  }
+
+  /** 提醒弹窗窗口自身拉取当前载荷（主进程缓存最近一次 SHOW 的内容） */
+  getReminder(): CalendarReminderPayload | null {
+    return this.reminderPayload
+  }
+
+  /** 关闭提醒弹窗（仅弹窗窗口自身可关，按 sender webContents id 校验） */
+  closeReminder(senderId: number): boolean {
+    const win = this.reminderWin
+    if (!win || win.isDestroyed() || win.webContents.id !== senderId) return false
+    this.reminderPayload = null
+    this.reminderWin = null
+    win.destroy()
+    return true
   }
 }

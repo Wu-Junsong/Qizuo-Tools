@@ -106,7 +106,18 @@ const api: QizuoApi = {
     toggle: () => invoke(CH.CALENDAR_TOGGLE),
     state: () => invoke(CH.CALENDAR_STATE),
     move: (dx: number, dy: number) => invoke(CH.CALENDAR_MOVE, { dx, dy }),
-    mode: (mode: 'pill' | 'panel') => invoke(CH.CALENDAR_MODE, { mode })
+    mode: (mode: 'pill' | 'panel') => invoke(CH.CALENDAR_MODE, { mode }),
+    attachment: {
+      save: (itemId: string, name: string, data: Uint8Array) =>
+        invoke(CH.CALENDAR_ATTACHMENT_SAVE, { itemId, name, data }),
+      open: (itemId: string, name: string) => invoke(CH.CALENDAR_ATTACHMENT_OPEN, { itemId, name }),
+      remove: (itemId: string, name: string) => invoke(CH.CALENDAR_ATTACHMENT_DELETE, { itemId, name })
+    },
+    reminder: {
+      show: (payload) => invoke(CH.CALENDAR_REMINDER_SHOW, payload),
+      get: () => invoke(CH.CALENDAR_REMINDER_GET),
+      close: () => invoke(CH.CALENDAR_REMINDER_CLOSE)
+    }
   },
   mcp: {
     status: () => invoke(CH.MCP_STATUS),

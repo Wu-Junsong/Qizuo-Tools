@@ -2,26 +2,31 @@ import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   BACKLOG_KEY,
+  IMPORTANT_KEY,
   STORAGE_KEY,
-  TODO_KEY,
   addBacklog,
+  addImportantDay,
   addSchedule,
-  addTodo,
   backlog,
   buildMonthGrid,
   buildWeekDays,
   dateKey,
+  findUpcoming,
+  importantDays,
   isoWeek,
   loadBacklog,
+  loadImportantDays,
   loadSchedules,
-  loadTodos,
   parseKey,
   removeBacklog,
   removeSchedule,
+  repeatMatches,
   schedules,
+  schedulesOn,
+  setScheduleAttachments,
   startOfWeek,
   timeToMinutes,
-  todos
+  updateSchedule
 } from './calendar-store'
 
 /**
@@ -119,7 +124,7 @@ describe('localStorage 容错读取', () => {
   beforeEach(() => {
     window.localStorage.clear()
     schedules.value = {}
-    todos.value = []
+    importantDays.value = []
   })
 
   it('旧数据无 time 字段容错为全天，非法 time 丢弃', () => {
@@ -162,22 +167,22 @@ describe('localStorage 容错读取', () => {
   it('JSON 损坏返回空数据而不抛错', () => {
     window.localStorage.setItem(STORAGE_KEY, '{oops')
     expect(loadSchedules()).toEqual({})
-    window.localStorage.setItem(TODO_KEY, '{oops')
-    expect(loadTodos()).toEqual([])
+    window.localStorage.setItem(IMPORTANT_KEY, '{oops')
+    expect(loadImportantDays()).toEqual([])
   })
 
-  it('待办条目校验 quadrant/status，非法丢弃', () => {
+  it('重要日条目校验 dateKey/mode，非法丢弃', () => {
     window.localStorage.setItem(
-      TODO_KEY,
+      IMPORTANT_KEY,
       JSON.stringify([
-        { id: 'a', text: '有效', quadrant: 1, status: 'doing' },
-        { id: 'b', text: '象限越界', quadrant: 4, status: 'todo' },
-        { id: 'c', text: '状态非法', quadrant: 0, status: 'paused' },
-        { id: 'd', quadrant: 0, status: 'todo' }, // 真正缺文本
-        { id: 'e', text: '象限字符串', quadrant: '0', status: 'todo' }
+        { id: 'a', text: '生日', dateKey: '2026-03-01', mode: 'countdown' },
+        { id: 'b', text: '日期非法', dateKey: '2026/03/01', mode: 'countup' },
+        { id: 'c', text: '模式非法', dateKey: '2026-03-01', mode: 'daily' },
+        { id: 'd', dateKey: '2026-03-01', mode: 'countup' }, // 缺文本
+        { id: 1, text: 'id 非字符串', dateKey: '2026-03-01', mode: 'countup' }
       ])
     )
-    expect(loadTodos()).toEqual([{ id: 'a', text: '有效', quadrant: 1, status: 'doing' }])
+    expect(loadImportantDays()).toEqual([{ id: 'a', text: '生日', dateKey: '2026-03-01', mode: 'countdown' }])
   })
 })
 
@@ -215,18 +220,19 @@ describe('日程增删', () => {
   })
 })
 
-describe('待办操作', () => {
+describe('重要日操作', () => {
   beforeEach(() => {
     window.localStorage.clear()
-    todos.value = []
+    importantDays.value = []
   })
 
-  it('addTodo 空文本拒绝、正常添加并持久化', async () => {
-    expect(addTodo('  ', 0, 'todo')).toBeNull()
-    const item = addTodo('复盘', 1, 'doing')
-    expect(item).toMatchObject({ text: '复盘', quadrant: 1, status: 'doing' })
+  it('addImportantDay 空文本/非法日期拒绝，正常添加并持久化', async () => {
+    expect(addImportantDay('  ', '2026-03-01', 'countdown')).toBeNull()
+    expect(addImportantDay('生日', '2026/03/01', 'countdown')).toBeNull()
+    const item = addImportantDay('生日', '2026-03-01', 'countdown')
+    expect(item).toMatchObject({ text: '生日', dateKey: '2026-03-01', mode: 'countdown' })
     await nextTick() // 持久化由深度 watcher 异步完成
-    const stored = JSON.parse(window.localStorage.getItem(TODO_KEY) ?? '[]')
+    const stored = JSON.parse(window.localStorage.getItem(IMPORTANT_KEY) ?? '[]')
     expect(stored).toHaveLength(1)
   })
 })
@@ -274,11 +280,149 @@ describe('待规划事项', () => {
   })
 })
 
+describe('重复规则与展开', () => {
+  it('repeatMatches：各规则只在对应日期出现，且不早于主条目日期', () => {
+    // 每天：master 之后每天都出现
+    expect(repeatMatches('daily', '2025-12-01', '2025-12-05')).toBe(true)
+    expect(repeatMatches('daily', '2025-12-01', '2025-11-30')).toBe(false)
+    // 每周：同周几（2025-12-01 与 12-08 都是周一）
+    expect(repeatMatches('weekly', '2025-12-01', '2025-12-08')).toBe(true)
+    expect(repeatMatches('weekly', '2025-12-01', '2025-12-03')).toBe(false)
+    // 每月：同几号
+    expect(repeatMatches('monthly', '2025-12-15', '2026-01-15')).toBe(true)
+    expect(repeatMatches('monthly', '2025-12-15', '2026-01-16')).toBe(false)
+    // 每年：同月同日
+    expect(repeatMatches('yearly', '2024-02-29', '2028-02-29')).toBe(true)
+    expect(repeatMatches('yearly', '2024-02-29', '2025-03-01')).toBe(false) // 平年无 2/29 自然跳过
+    // 不重复：仅当天
+    expect(repeatMatches('none', '2025-12-01', '2025-12-01')).toBe(true)
+    expect(repeatMatches('none', '2025-12-01', '2025-12-02')).toBe(false)
+  })
+
+  it('schedulesOn：直存条目 + 重复主条目展开副本（带 originKey）', () => {
+    const map = {
+      '2025-12-01': [{ id: 'm', text: '周一晨会', time: '09:00', repeat: 'weekly' as const }],
+      '2025-12-03': [{ id: 'd', text: '当天日程' }]
+    }
+    // 2025-12-08 也是周一：展开副本出现，originKey 指向主条目日期
+    const on8 = schedulesOn(map, '2025-12-08')
+    expect(on8).toHaveLength(1)
+    expect(on8[0]?.id).toBe('m')
+    expect(on8[0]?.originKey).toBe('2025-12-01')
+    // 主条目当天不重复出现（direct 已含），普通日程不展开
+    const on1 = schedulesOn(map, '2025-12-01')
+    expect(on1.filter((i) => i.id === 'm')).toHaveLength(1)
+    const on3 = schedulesOn(map, '2025-12-03')
+    expect(on3.map((i) => i.id)).toEqual(['d'])
+    // 周二（12-02）无任何日程
+    expect(schedulesOn(map, '2025-12-02')).toHaveLength(0)
+  })
+
+  it('月/周视图按重复展开回填日程', () => {
+    const map = { '2025-11-03': [{ id: 'm', text: '每天站会', time: '09:00', repeat: 'daily' as const }] }
+    const cells = buildMonthGrid(2025, 10, map, '2025-11-05')
+    const cell = cells.find((c) => c.key === '2025-11-05')
+    expect(cell?.items[0]?.text).toBe('每天站会')
+    expect(cell?.items[0]?.originKey).toBe('2025-11-03')
+    const days = buildWeekDays('2025-12-03', { '2025-12-01': [{ id: 'w', text: '周会', repeat: 'weekly' as const }] }, '2025-12-04')
+    // 2025-12-01 与 12-08 都是周一；本窗口只含 12-01
+    expect(days[0]?.items[0]?.text).toBe('周会')
+    expect(days[2]?.items).toHaveLength(0)
+  })
+
+  it('findUpcoming：重复日程按今天的出现判定，出现日期作为 dateKey', () => {
+    const map = { '2025-12-01': [{ id: 'm', text: '每天站会', time: '09:00', repeat: 'daily' as const }] }
+    const now = new Date(2026, 2, 10, 8, 58) // 2026-03-10 08:58，9:00 站会前 2 分钟
+    const ev = findUpcoming(map, 30, now)
+    expect(ev?.dateKey).toBe('2026-03-10')
+    expect(ev?.minutesUntil).toBeCloseTo(2, 5)
+    // leadOf 限制逐条提前量：lead=1 时 2 分钟后才开始 → 不命中
+    expect(findUpcoming(map, 30, now, () => 1)).toBeNull()
+  })
+})
+
+describe('日程扩展字段（说明/重复/提醒/附件元数据）', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    schedules.value = {}
+  })
+
+  it('addSchedule / updateSchedule 携带扩展字段，repeat=none 不落盘', () => {
+    const item = addSchedule('2025-12-03', '评审', '10:00', '11:00', {
+      desc: '带上原型稿',
+      repeat: 'weekly',
+      lead: 10,
+      important: false,
+      attachments: [{ name: 'a.pdf', size: 123 }]
+    })
+    expect(item).toMatchObject({ desc: '带上原型稿', repeat: 'weekly', lead: 10, important: false })
+    expect(item?.attachments).toEqual([{ name: 'a.pdf', size: 123 }])
+    const plain = addSchedule('2025-12-03', '不重复', '12:00', undefined, { repeat: 'none', desc: '' })
+    expect(plain?.repeat).toBeUndefined()
+    expect(plain?.desc).toBeUndefined()
+
+    updateSchedule('2025-12-03', item?.id ?? '', '评审改期', '14:00', undefined, {
+      desc: '改期了',
+      repeat: 'none',
+      lead: 0,
+      important: true
+    })
+    const updated = schedules.value['2025-12-03']?.find((i) => i.id === item?.id)
+    expect(updated).toMatchObject({ text: '评审改期', time: '14:00', endTime: undefined, desc: '改期了' })
+    expect(updated?.repeat).toBeUndefined()
+    expect(updated?.lead).toBe(0)
+    expect(updated?.important).toBe(true)
+    // 未传 attachments 时整体替换为空
+    expect(updated?.attachments).toBeUndefined()
+  })
+
+  it('setScheduleAttachments 只更新附件元数据', () => {
+    const item = addSchedule('2025-12-03', 'A') ?? { id: '', text: '' }
+    setScheduleAttachments('2025-12-03', item.id, [{ name: 'x.txt', size: 5 }])
+    expect(schedules.value['2025-12-03']?.[0]?.attachments).toEqual([{ name: 'x.txt', size: 5 }])
+    setScheduleAttachments('2025-12-03', item.id, [])
+    expect(schedules.value['2025-12-03']?.[0]?.attachments).toBeUndefined()
+  })
+
+  it('loadSchedules 容错新字段：非法值丢弃，不阻断整条读取', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        '2025-12-01': [
+          {
+            id: 'a',
+            text: '合法',
+            desc: '说明',
+            repeat: 'weekly',
+            lead: 15,
+            important: true,
+            attachments: [{ name: 'a.png', size: 1 }, { bad: true }]
+          },
+          { id: 'b', text: '非法值', desc: 123, repeat: 'hourly', lead: 'x', important: 'yes', attachments: 'no' },
+          { id: 'c', text: '超限 lead', lead: 9999 }
+        ]
+      })
+    )
+    const list = loadSchedules()['2025-12-01'] ?? []
+    expect(list[0]?.desc).toBe('说明')
+    expect(list[0]?.repeat).toBe('weekly')
+    expect(list[0]?.lead).toBe(15)
+    expect(list[0]?.important).toBe(true)
+    expect(list[0]?.attachments).toEqual([{ name: 'a.png', size: 1 }])
+    expect(list[1]?.desc).toBeUndefined()
+    expect(list[1]?.repeat).toBeUndefined()
+    expect(list[1]?.lead).toBeUndefined()
+    expect(list[1]?.important).toBeUndefined()
+    expect(list[1]?.attachments).toBeUndefined()
+    expect(list[2]?.lead).toBeUndefined()
+  })
+})
+
 describe('跨窗口 storage 同步', () => {
   beforeEach(() => {
     window.localStorage.clear()
     schedules.value = {}
-    todos.value = []
+    importantDays.value = []
   })
 
   it('收到 storage 事件后重读共享数据（模拟挂件窗口写入）', () => {
@@ -291,10 +435,13 @@ describe('跨窗口 storage 同步', () => {
     expect(schedules.value['2030-01-01']?.[0]?.text).toBe('来自挂件的日程')
   })
 
-  it('收到待办 storage 事件后重读待办', () => {
-    window.localStorage.setItem(TODO_KEY, JSON.stringify([{ id: 't1', text: '挂件待办', quadrant: 2, status: 'done' }]))
-    window.dispatchEvent(new StorageEvent('storage', { key: TODO_KEY, storageArea: window.localStorage }))
-    expect(todos.value).toEqual([{ id: 't1', text: '挂件待办', quadrant: 2, status: 'done' }])
+  it('收到重要日 storage 事件后重读重要日', () => {
+    window.localStorage.setItem(
+      IMPORTANT_KEY,
+      JSON.stringify([{ id: 'i1', text: '挂件重要日', dateKey: '2030-05-01', mode: 'countup' }])
+    )
+    window.dispatchEvent(new StorageEvent('storage', { key: IMPORTANT_KEY, storageArea: window.localStorage }))
+    expect(importantDays.value).toEqual([{ id: 'i1', text: '挂件重要日', dateKey: '2030-05-01', mode: 'countup' }])
   })
 
   it('无关 key 的事件不触发重读', () => {

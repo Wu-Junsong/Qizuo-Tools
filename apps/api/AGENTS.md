@@ -13,7 +13,6 @@
 - **OpenAPI / API UI**：Swashbuckle（与 Loom 同款 8.0.0），开发环境 `/swagger` 出 Swagger UI（含 Bearer Authorize）；新接口保证注解可生成正确的 OpenAPI 描述。生产环境默认不启用，需要时参照 Loom 加 `Swagger:Enabled` / `Swagger:Token` 访问控制。
 - **配置**：环境相关配置放 `appsettings.Development.json`，不提交密钥与连接字符串明文。
 - **与前端解耦**：桌面端（`apps/desktop`）当前完全离线，本服务的接口变更不影响桌面端门禁；两边联调前先确认契约。
-
 ## 常用命令
 
 ```bash
