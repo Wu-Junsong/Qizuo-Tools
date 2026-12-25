@@ -10,7 +10,7 @@ Qizuo 工具箱：**插件式本地桌面工具箱**（Windows / macOS）。核�
 
 | 目录 | 内容 | 技术栈 |
 |------|------|--------|
-| `apps/desktop` | 桌面应用（主产品），内置 14 个工具 + 插件平台 | Electron 45 + Vite + Vue 3 + TypeScript |
+| `apps/desktop` | 桌面应用（主产品），内置 16 个工具 + 插件平台 | Electron 45 + Vite + Vue 3 + TypeScript |
 | `apps/web` | Web 应用（预留，目前为空壳起始页） | Vite + Vue 3 + TypeScript |
 | `apps/api/Qizuo` | 后端 API（预留，目前为脚手架） | .NET 9 / ASP.NET Core |
 | `packages/ui` | 共享 UI 层（Naive UI + xicons 封装，`Qz` 组件） | Vue 3 + TypeScript |
