@@ -37,6 +37,9 @@ describe('内置插件 manifest', () => {
       'clipboard.writeImage',
       'notification.notify',
       'shell.openExternal',
+      'shell.openPath',
+      'shell.listBrowsers',
+      'shell.openExternalWith',
       'systemInfo.get',
       'screenColor.snapshot',
       'screenColor.capture',
@@ -53,7 +56,8 @@ describe('内置插件 manifest', () => {
       'lan.startShare',
       'lan.stopShare',
       'lan.discoverPeers',
-      'lan.sendToPeer'
+      'lan.sendToPeer',
+      'iis.execScript'
     ])
     for (const manifest of BUILTIN_MANIFESTS) {
       for (const cap of manifest.capabilities) {

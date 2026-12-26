@@ -10,7 +10,13 @@ export const manifest: ToolManifest = {
   version: '1.0.0',
   author: '官方',
   platforms: 'all',
-  capabilities: [],
+  capabilities: [
+    {
+      id: 'file',
+      reason: '加载本地 JSON 文件与导出格式化结果',
+      methods: ['openFile', 'saveFile']
+    }
+  ],
   builtin: true,
   alias: ['json', 'geshihua', '美化', '格式化'],
   resetLabel: '清空输入',

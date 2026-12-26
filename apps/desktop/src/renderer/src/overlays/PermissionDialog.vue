@@ -155,9 +155,11 @@ body,
   display: flex;
   flex-direction: column;
   padding: var(--qz-s5);
-  /* 蓝灰底加深一档 + 边框同步加深：与主窗口明确区分，弹窗范围一眼可见 */
-  background: #d9e5f5;
-  border: 1px solid #9fb5d8;
+  /* 表面色混入少量主题色：浅色主题＝浅蓝白、深色主题＝深蓝灰，
+     与主窗口区分的同时随主题切换，保证文字（主题文字色）始终有对比度。
+     历史坑：这里曾写死浅蓝 #d9e5f5，深色主题下白字压浅蓝底完全看不清。 */
+  background: color-mix(in srgb, var(--qz-primary) 8%, var(--qz-surface));
+  border: 1px solid color-mix(in srgb, var(--qz-primary) 22%, var(--qz-border-strong));
 }
 
 .ov__head {

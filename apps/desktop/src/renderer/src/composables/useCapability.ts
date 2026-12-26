@@ -1,11 +1,14 @@
 import {
   PermissionDeniedError,
+  type BrowserOption,
   type CapabilityId,
   type DirEntry,
   type FileOpenOptions,
   type FileSaveOptions,
   type FileSavePathOptions,
   type FileSelectOptions,
+  type IisExecOptions,
+  type IisExecResult,
   type LanLocalInfo,
   type LanPeer,
   type LanSendOptions,
@@ -144,6 +147,15 @@ export function createToolContext(pluginId: string): ToolContext {
     shell: {
       openExternal: async (url: string): Promise<void> => {
         await invoke('shell', 'openExternal', [url])
+      },
+      openPath: async (path: string): Promise<boolean> => {
+        return Boolean(await invoke('shell', 'openPath', [path]))
+      },
+      listBrowsers: async () => {
+        return (await invoke('shell', 'listBrowsers', [])) as BrowserOption[]
+      },
+      openExternalWith: async (url: string, browserId: string): Promise<void> => {
+        await invoke('shell', 'openExternalWith', [url, browserId])
       }
     },
     systemInfo: {
@@ -186,6 +198,11 @@ export function createToolContext(pluginId: string): ToolContext {
     localHttp: {
       request: async (options: LocalHttpRequestOptions): Promise<LocalHttpResponse> => {
         return (await invoke('localHttp', 'request', [options])) as LocalHttpResponse
+      }
+    },
+    iis: {
+      execScript: async (script: string, options?: IisExecOptions): Promise<IisExecResult> => {
+        return (await invoke('iis', 'execScript', [script, options?.timeoutMs, options?.elevate === true])) as IisExecResult
       }
     },
     lan: {

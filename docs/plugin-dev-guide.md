@@ -618,6 +618,8 @@ const res = await ctx.localHttp.request({
 | `mcp` | 外部 MCP 服务 | 是 | `mcp.listServers/callTool` |
 | `process` | 执行外部程序 | 是（`which` 除外） | `process.which/exec` |
 | `localHttp` | 访问本机服务 | 是 | `localHttp.request` |
+| `lan` | 局域网传输 | 是（`getLocalInfo`/`shareState` 除外） | `lan.getLocalInfo/shareState/startShare/stopShare/discoverPeers/sendToPeer` |
+| `iis` | 管理 IIS（仅 Windows） | 是 | `iis.execScript`（执行宿主构建的 IIS 管理 PowerShell 脚本，需要管理员时自动 UAC 提权） |
 
 ### 10.2 导入/更新失败提示对照
 

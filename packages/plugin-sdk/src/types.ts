@@ -34,6 +34,7 @@ export type CapabilityId =
   | 'process'
   | 'localHttp'
   | 'lan'
+  | 'iis'
 
 export const TOOL_CATEGORIES: readonly ToolCategory[] = ['dev', 'text', 'media', 'system', 'other']
 
@@ -49,7 +50,8 @@ export const CAPABILITY_IDS: readonly CapabilityId[] = [
   'mcp',
   'process',
   'localHttp',
-  'lan'
+  'lan',
+  'iis'
 ]
 
 export const CATEGORY_LABELS: Record<ToolCategory, string> = {
@@ -73,7 +75,8 @@ export const SENSITIVE_CAPABILITIES: readonly CapabilityId[] = [
   'mcp',
   'process',
   'localHttp',
-  'lan'
+  'lan',
+  'iis'
 ]
 
 /**

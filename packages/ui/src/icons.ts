@@ -28,6 +28,7 @@ import {
   ImagesOutline,
   InformationCircleOutline,
   ListOutline,
+  LinkOutline,
   LockClosedOutline,
   LockOpenOutline,
   MoveOutline,
@@ -85,6 +86,7 @@ export {
   ImagesOutline,
   InformationCircleOutline,
   ListOutline,
+  LinkOutline,
   LockClosedOutline,
   LockOpenOutline,
   MoveOutline,
@@ -109,6 +111,7 @@ export {
 
 export const UI_ICON_MAP: Record<string, Component> = {
   braces: CodeSlashOutline,
+  link: LinkOutline,
   calendar: CalendarOutline,
   image: ImageOutline,
   'list-todo': ListOutline,

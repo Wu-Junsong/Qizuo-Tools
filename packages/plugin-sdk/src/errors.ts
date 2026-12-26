@@ -43,7 +43,8 @@ export const CAPABILITY_LABELS: Record<CapabilityId, string> = {
   mcp: '外部 MCP 服务',
   process: '执行外部程序',
   localHttp: '访问本机服务',
-  lan: '局域网传输'
+  lan: '局域网传输',
+  iis: '管理 IIS'
 }
 
 /** 产品固定中文文案（与 PRD §7.7 的 16 条逐字对应；模板用 {name} 占位）。 */

@@ -2,12 +2,14 @@ import {
   AppError,
   isCapabilityId,
   type CapabilityRequest,
+  type BrowserOption,
   type DirEntry,
   type FileOpenOptions,
   type FileSaveOptions,
   type FileSavePathOptions,
   type FileSelectOptions,
   type FileFilter,
+  type IisExecResult,
   type LanLocalInfo,
   type LanPeer,
   type LanSendOptions,
@@ -62,6 +64,12 @@ export interface CapabilityHandlers {
   writeClipboardImage(dataUrl: string): Promise<void>
   notify(input: NotifyInput): void
   openExternal(url: string): Promise<void>
+  /** 用系统默认方式打开本地路径（目录在资源管理器中打开），失败抛错 */
+  openPath(path: string): Promise<boolean>
+  /** 探测本机已安装浏览器 */
+  listBrowsers(): Promise<BrowserOption[]>
+  /** 用指定浏览器打开网址（browserId 由宿主探测结果决定，插件不能传路径） */
+  openExternalWith(url: string, browserId: string): Promise<void>
   systemInfo(): SystemInfo
   snapshotScreen(options?: ScreenSnapshotOptions, callerWindowId?: number): Promise<ScreenSnapshot>
   /** 微信式交互截图：全屏覆盖层框选，返回所选区域 dataURL；取消为 null */
@@ -94,6 +102,8 @@ export interface CapabilityHandlers {
   lanDiscoverPeers(timeoutMs?: number): Promise<LanPeer[]>
   /** 局域网传输：直传到对方工具箱（paths 需已授权） */
   lanSendToPeer(options: LanSendOptions): Promise<LanSendResult>
+  /** IIS 管理：执行 IIS 管理 PowerShell 脚本（仅 Windows） */
+  iisExecScript(script: string, timeoutMs?: number, elevate?: boolean): Promise<IisExecResult>
 }
 
 export interface CapabilityDispatcherDeps {
@@ -149,7 +159,7 @@ export class CapabilityDispatcher {
       case 'notification':
         return this.invokeNotification(args)
       case 'shell':
-        return this.invokeShell(args)
+        return this.invokeShell(req.method, args)
       case 'systemInfo': {
         if (req.method !== 'get') throw new AppError('NOT_FOUND', '不支持的能力方法')
         return this.deps.handlers.systemInfo()
@@ -268,6 +278,16 @@ export class CapabilityDispatcher {
           default:
             throw new AppError('NOT_FOUND', '不支持的局域网传输方法')
         }
+      }
+      case 'iis': {
+        if (req.method !== 'execScript') throw new AppError('NOT_FOUND', '不支持的 IIS 管理方法')
+        const script = args[0]
+        if (typeof script !== 'string' || !script.trim()) {
+          throw new AppError('INVALID_ARG', '缺少 IIS 管理脚本')
+        }
+        const timeout = typeof args[1] === 'number' ? args[1] : undefined
+        const elevate = args[2] === true
+        return this.deps.handlers.iisExecScript(script, timeout, elevate)
       }
       default:
         throw new AppError('PLATFORM_UNSUPPORTED', '该能力暂未开放')
@@ -404,7 +424,16 @@ export class CapabilityDispatcher {
     return true
   }
 
-  private async invokeShell(args: unknown[]): Promise<unknown> {
+  private async invokeShell(method: string, args: unknown[]): Promise<unknown> {
+    // 打开本地路径：目录交给文件管理器，文件交给关联程序
+    if (method === 'openPath') {
+      const target = args[0]
+      if (typeof target !== 'string' || target.trim().length === 0) {
+        throw new AppError('INVALID_ARG', '路径不能为空')
+      }
+      return this.deps.handlers.openPath(target.trim())
+    }
+    if (method === 'listBrowsers') return this.deps.handlers.listBrowsers()
     const url = args[0]
     if (typeof url !== 'string') throw new AppError('INVALID_ARG', '链接必须是字符串')
     let parsed: URL
@@ -416,6 +445,16 @@ export class CapabilityDispatcher {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new AppError('PERMISSION_DENIED', '仅支持打开 http/https 链接')
     }
+    // 指定浏览器打开：browserId 必须是宿主探测到的标识，插件无法传可执行文件路径
+    if (method === 'openExternalWith') {
+      const browserId = args[1]
+      if (typeof browserId !== 'string' || browserId.length === 0) {
+        throw new AppError('INVALID_ARG', '浏览器标识不能为空')
+      }
+      await this.deps.handlers.openExternalWith(parsed.toString(), browserId)
+      return true
+    }
+    if (method !== 'openExternal') throw new AppError('NOT_FOUND', '不支持的能力方法')
     await this.deps.handlers.openExternal(parsed.toString())
     return true
   }

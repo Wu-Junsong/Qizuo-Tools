@@ -154,6 +154,25 @@ export interface NotificationApi {
 
 export interface ShellApi {
   openExternal(url: string): Promise<void>
+  /**
+   * 用系统默认方式打开本地路径：目录在文件管理器中打开，文件用关联程序打开。
+   * 与 `openExternal` 分离——后者只放行 http/https，避免插件借链接通道拉起任意本地程序。
+   */
+  openPath(path: string): Promise<boolean>
+  /** 列出本机已安装的浏览器（宿主自行探测，插件拿不到可执行文件路径） */
+  listBrowsers(): Promise<BrowserOption[]>
+  /** 用指定浏览器打开网址；browserId 来自 listBrowsers，'default' 表示系统默认浏览器 */
+  openExternalWith(url: string, browserId: string): Promise<void>
+}
+
+/** 可用于打开网址的浏览器（由宿主探测，不含可执行文件路径） */
+export interface BrowserOption {
+  /** 稳定标识：'default' / 'chrome' / 'edge' / 'firefox' / 'brave' / '360' 等 */
+  id: string
+  /** 展示名 */
+  name: string
+  /** 是否为系统默认浏览器 */
+  isDefault?: boolean
 }
 
 /**
@@ -436,6 +455,39 @@ export interface LanTransferApi {
   sendToPeer(options: LanSendOptions): Promise<LanSendResult>
 }
 
+/**
+ * IIS 管理（敏感能力，仅 Windows）。
+ *
+ * 宿主侧固定通过 Windows PowerShell（`-EncodedCommand`）执行插件构建的 IIS 管理脚本：
+ * - 读取注册表 / 服务等只读信息不需要管理员；
+ * - 读写 IIS 配置（WebAdministration）、启用 / 卸载功能组件（DISM）需要管理员权限，
+ *   非管理员运行时宿主会自动经 UAC（Start-Process -Verb RunAs）提权执行并回传结果。
+ * 宿主不限制脚本内容（能力授权时用户已确认该插件可管理 IIS），
+ * 但脚本由内置插件生成、参数均经 SDK 校验与单引号转义。
+ */
+export interface IisExecOptions {
+  /** 超时毫秒数；查询类建议 60000，功能组件部署 / 卸载建议 900000 */
+  timeoutMs?: number
+  /**
+   * 是否需要管理员权限（默认 false）。
+   * true 时宿主在非管理员运行下会自动经 UAC（Start-Process -Verb RunAs）提权执行；
+   * false 时直接以当前身份执行（读注册表 / 服务状态等只读操作无需管理员）。
+   */
+  elevate?: boolean
+}
+
+export interface IisExecResult {
+  /** 脚本的标准输出（UTF-8 解码；约定为单行或多行 JSON 信封） */
+  stdout: string
+  /** 是否因超时被终止 */
+  timedOut: boolean
+}
+
+export interface IisApi {
+  /** 执行 IIS 管理 PowerShell 脚本，返回标准输出 */
+  execScript(script: string, options?: IisExecOptions): Promise<IisExecResult>
+}
+
 export interface ToolLogger {
   info(...args: unknown[]): void
   warn(...args: unknown[]): void
@@ -463,6 +515,8 @@ export interface ToolContext {
   readonly localHttp: LocalHttpApi
   /** 局域网传文件：共享给浏览器访问 / 直传给其他工具箱实例（敏感能力） */
   readonly lan: LanTransferApi
+  /** 管理 Windows IIS（敏感能力，仅 Windows） */
+  readonly iis: IisApi
   readonly logger: ToolLogger
   readonly ui: ToolUi
 }

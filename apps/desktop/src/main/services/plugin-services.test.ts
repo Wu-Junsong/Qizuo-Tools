@@ -586,6 +586,9 @@ describe('CapabilityDispatcher', () => {
       writeClipboardImage: vi.fn(async () => undefined),
       notify: vi.fn(),
       openExternal: vi.fn(async () => undefined),
+      openPath: vi.fn(async () => true),
+      listBrowsers: vi.fn(async () => [{ id: 'default', name: '系统默认浏览器', isDefault: true }]),
+      openExternalWith: vi.fn(async () => undefined),
       systemInfo: () => ({ platform: 'win32', appVersion: '0.1.0', locale: 'zh-CN', isPackaged: false }),
       snapshotScreen: async () => ({ captures: [] }),
       captureInteractive: vi.fn(async () => null),
@@ -612,6 +615,7 @@ describe('CapabilityDispatcher', () => {
       lanStopShare: vi.fn(async () => undefined),
       lanDiscoverPeers: vi.fn(async () => []),
       lanSendToPeer: vi.fn(),
+      iisExecScript: vi.fn(async () => ({ stdout: '', timedOut: false })),
       ...handlersOverride
     }
     const dispatcher = new CapabilityDispatcher({ permissions: service, storage, handlers })
@@ -682,6 +686,9 @@ describe('CapabilityDispatcher', () => {
       writeClipboardImage: vi.fn(async () => undefined),
       notify,
       openExternal: vi.fn(async () => undefined),
+      openPath: vi.fn(async () => true),
+      listBrowsers: vi.fn(async () => [{ id: 'default', name: '系统默认浏览器', isDefault: true }]),
+      openExternalWith: vi.fn(async () => undefined),
       systemInfo: () => ({ platform: 'win32', appVersion: '0.1.0', locale: 'zh-CN', isPackaged: false }),
       snapshotScreen: async () => ({ captures: [] }),
       captureInteractive: vi.fn(async () => null),
@@ -707,7 +714,8 @@ describe('CapabilityDispatcher', () => {
       lanStartShare: vi.fn(),
       lanStopShare: vi.fn(async () => undefined),
       lanDiscoverPeers: vi.fn(async () => []),
-      lanSendToPeer: vi.fn()
+      lanSendToPeer: vi.fn(),
+      iisExecScript: vi.fn(async () => ({ stdout: '', timedOut: false }))
     }
     const dispatcher = new CapabilityDispatcher({ permissions: service, storage, handlers })
     await dispatcher.invoke({ kind: 'main' }, {

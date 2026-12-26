@@ -1,11 +1,13 @@
 import { app, clipboard, dialog, shell } from 'electron'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { readdir, rename as renamePath, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
+import { promisify } from 'node:util'
 import { basename, dirname, extname, join } from 'node:path'
 import {
   AppError,
+  type BrowserOption,
   type DirEntry,
   type LanLocalInfo,
   type LanPeer,
@@ -17,6 +19,7 @@ import {
   type FileSaveOptions,
   type FileSavePathOptions,
   type FileSelectOptions,
+  type IisExecResult,
   type ListDirectoryOptions,
   type LocalHttpRequestOptions,
   type LocalHttpResponse,
@@ -39,6 +42,7 @@ import {
 import type { Logger } from '../shared/logger'
 import type { CapabilityHandlers } from './index'
 import { isAllowedExternalTool, resolveExternalTool } from './external-tools'
+import { runIisScript } from './iis-runner'
 import { captureAllDisplays } from './screen-capture'
 import { PathGrantRegistry } from './path-grants'
 import type { LanTransferService } from '../services/lan-transfer-service'
@@ -304,6 +308,51 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
       }
     },
 
+    async openPath(target: string): Promise<boolean> {
+      // shell.openPath 返回空串表示成功，非空为系统错误描述
+      const failure = await shell.openPath(target)
+      if (failure) {
+        deps.logger.warn('open-path-failed', new Error(`${target}: ${failure}`))
+        throw new AppError('INTERNAL_ERROR', `无法打开路径：${failure}`)
+      }
+      return true
+    },
+
+    listBrowsers: async (): Promise<BrowserOption[]> => {
+      const list: BrowserOption[] = [{ id: 'default', name: '系统默认浏览器', isDefault: true }]
+      const progId = await detectDefaultProgId()
+      for (const c of browserCandidates()) {
+        if (!c.paths.some((p) => p && existsSync(p))) continue
+        const isDefault =
+          progId !== '' && c.progIdHints.some((hint) => progId.toLowerCase().includes(hint.toLowerCase()))
+        list.push({ id: c.id, name: c.name, isDefault })
+      }
+      return list
+    },
+
+    async openExternalWith(url: string, browserId: string): Promise<void> {
+      // 'default' 直接交给系统默认浏览器
+      if (browserId === 'default') {
+        await shell.openExternal(url)
+        return
+      }
+      // 只接受宿主探测得到的标识，插件无法指定任意可执行文件
+      const target = browserCandidates().find((c) => c.id === browserId)
+      const exe = target?.paths.find((p) => p && existsSync(p))
+      if (!target || !exe) throw new AppError('NOT_FOUND', '未找到该浏览器，请重新选择')
+      try {
+        // macOS 用 open -a 启动应用；Windows 直接拉起浏览器 exe 并传网址
+        const child =
+          process.platform === 'darwin'
+            ? spawn('open', ['-a', target.appName ?? target.name, url], { detached: true, stdio: 'ignore' })
+            : spawn(exe, [url], { detached: true, stdio: 'ignore' })
+        child.unref()
+      } catch (err) {
+        deps.logger.warn('open-browser-failed', err)
+        throw new AppError('INTERNAL_ERROR', '无法启动浏览器')
+      }
+    },
+
     systemInfo: (): SystemInfo => ({
       platform: process.platform === 'darwin' ? 'darwin' : 'win32',
       appVersion: app.getVersion(),
@@ -489,6 +538,12 @@ export function createElectronCapabilityHandlers(deps: ElectronHandlerDeps): Cap
         }
       }
       return deps.lan.sendToPeer(options)
+    },
+
+    /* --------------------------- IIS 管理（iis 能力） --------------------------- */
+
+    iisExecScript: (script: string, timeoutMs?: number, elevate?: boolean): Promise<IisExecResult> => {
+      return runIisScript(script, timeoutMs, elevate)
     }
   }
 }
@@ -689,4 +744,86 @@ function requestLoopback(url: URL, method: string, timeoutMs: number): Promise<L
     })
     req.end()
   })
+}
+
+/* ------------------------------ 浏览器探测（网址收藏等插件用） ------------------------------ */
+
+const execFileAsync = promisify(execFile)
+
+interface BrowserCandidate {
+  id: string
+  name: string
+  /** macOS 用 `open -a <appName>` 启动 */
+  appName?: string
+  /** 注册表 ProgId 关键字（用于标记系统默认浏览器） */
+  progIdHints: string[]
+  /** 候选可执行文件路径（只探测这些固定位置，不接收插件传入路径） */
+  paths: string[]
+}
+
+/** 本机可能的浏览器清单（存在性过滤后才是「已安装」） */
+function browserCandidates(): BrowserCandidate[] {
+  if (process.platform === 'darwin') {
+    return [
+      { id: 'safari', name: 'Safari', appName: 'Safari', progIdHints: [], paths: ['/Applications/Safari.app/Contents/MacOS/Safari'] },
+      { id: 'chrome', name: 'Google Chrome', appName: 'Google Chrome', progIdHints: ['chrome'], paths: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] },
+      { id: 'edge', name: 'Microsoft Edge', appName: 'Microsoft Edge', progIdHints: ['edge'], paths: ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'] },
+      { id: 'firefox', name: 'Mozilla Firefox', appName: 'Firefox', progIdHints: ['firefox'], paths: ['/Applications/Firefox.app/Contents/MacOS/firefox'] }
+    ]
+  }
+  const pf = process.env['ProgramFiles'] ?? 'C:\\Program Files'
+  const pf86 = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
+  const local = process.env['LOCALAPPDATA'] ?? ''
+  const at = (base: string, sub: string): string => (base ? join(base, sub) : '')
+  return [
+    {
+      id: 'edge',
+      name: 'Microsoft Edge',
+      progIdHints: ['MSEdge'],
+      paths: [at(pf86, 'Microsoft\\Edge\\Application\\msedge.exe'), at(pf, 'Microsoft\\Edge\\Application\\msedge.exe')]
+    },
+    {
+      id: 'chrome',
+      name: 'Google Chrome',
+      progIdHints: ['Chrome'],
+      paths: [
+        at(pf, 'Google\\Chrome\\Application\\chrome.exe'),
+        at(pf86, 'Google\\Chrome\\Application\\chrome.exe'),
+        at(local, 'Google\\Chrome\\Application\\chrome.exe')
+      ]
+    },
+    {
+      id: 'firefox',
+      name: 'Mozilla Firefox',
+      progIdHints: ['Firefox'],
+      paths: [at(pf, 'Mozilla Firefox\\firefox.exe'), at(pf86, 'Mozilla Firefox\\firefox.exe')]
+    },
+    {
+      id: 'brave',
+      name: 'Brave',
+      progIdHints: ['Brave'],
+      paths: [at(pf, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'), at(pf86, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe')]
+    },
+    {
+      id: '360',
+      name: '360 极速浏览器',
+      progIdHints: ['360'],
+      paths: [at(pf86, '360\\360Chrome\\Chrome\\Application\\360chrome.exe'), at(pf, '360\\360Chrome\\Chrome\\Application\\360chrome.exe')]
+    }
+  ]
+}
+
+/** 读注册表判断系统默认浏览器 ProgId（失败视为未知） */
+async function detectDefaultProgId(): Promise<string> {
+  if (process.platform !== 'win32') return ''
+  try {
+    const { stdout } = await execFileAsync(
+      'reg',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice', '/v', 'ProgId'],
+      { windowsHide: true }
+    )
+    return /ProgId\s+REG_SZ\s+(\S+)/.exec(stdout)?.[1] ?? ''
+  } catch {
+    return ''
+  }
 }
